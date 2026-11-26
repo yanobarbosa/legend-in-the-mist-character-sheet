@@ -1,0 +1,6 @@
+/dist/
+/.firebase/
+firebase-debug.log*
+firestore-debug.log*
+/desktop/node_modules/
+/desktop/release/

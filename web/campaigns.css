@@ -1,0 +1,60 @@
+#campaigns-open, #cloud-editor-close, #campaigns-dialog button, #cloud-viewer button, #cloud-comparison button {
+  background: #302621;
+  color: #f4ead7;
+  border: 1px solid #78614d;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+#campaigns-dialog, #cloud-viewer, #cloud-comparison {
+  background: #211d1a;
+  color: #f4ead7;
+  border: 1px solid #78614d;
+  border-radius: 8px;
+  width: min(680px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+}
+#campaigns-dialog::backdrop, #cloud-viewer::backdrop, #cloud-comparison::backdrop { background: #000a; }
+#campaigns-dialog h2, #cloud-viewer h2, #cloud-comparison h2 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
+#campaigns-dialog label { display: grid; gap: 4px; margin: 8px 0; }
+#campaigns-dialog input, #campaigns-dialog select {
+  background: #302621;
+  color: inherit;
+  border: 1px solid #78614d;
+  border-radius: 4px;
+  padding: 7px;
+  width: 100%;
+  font: inherit;
+}
+#campaigns-dialog form { margin: 8px 0 16px; }
+.cloud-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.cloud-row h2 { flex: 1; }
+.cloud-list { display: grid; gap: 8px; list-style: none; padding: 0; }
+.cloud-list li { border-bottom: 1px solid #574438; padding: 4px 0 8px; overflow-wrap: anywhere; }
+#cloud-status:empty { display: none; }
+#cloud-status[data-error="true"] { color: #ffb6a4; }
+#cloud-viewer { width: min(1000px, calc(100% - 16px)); height: calc(100dvh - 16px); }
+#cloud-viewer[open] { display: flex; flex-direction: column; gap: 8px; }
+#cloud-viewer-frame { position: static; flex: 1; min-height: 0; width: 100%; border: 0; background: #211d1a; }
+#cloud-editor-frame { display: none; }
+body:has(#tab-herois[aria-selected="true"]) #cloud-editor-frame[data-kind="herois"],
+body:has(#tab-agressores[aria-selected="true"]) #cloud-editor-frame[data-kind="agressores"] { display: block; }
+body:has(#cloud-editor-frame[data-kind="herois"]) #herois,
+body:has(#cloud-editor-frame[data-kind="agressores"]) #agressores { visibility: hidden; }
+#cloud-comparison { width: min(900px, calc(100% - 24px)); }
+.cloud-diff-scroll { max-height: 58dvh; overflow: auto; margin-bottom: 12px; }
+#cloud-comparison table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+#cloud-comparison th, #cloud-comparison td {
+  padding: 6px; border-bottom: 1px solid #574438; text-align: left;
+  vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#cloud-comparison th:first-child { width: 28%; }
+#cloud-comparison img { max-width: 100%; max-height: 160px; }
+#campaigns-dialog .google-signin {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 40px;
+  margin: 6px 0 4px; padding: 8px 12px; font-weight: 500;
+  color: #1f1f1f; background: #fff; border: 1px solid #747775;
+}
+#campaigns-dialog .google-signin img { width: 18px; height: 18px; }
+#campaigns-dialog .google-signin:disabled { opacity: .65; cursor: default; }

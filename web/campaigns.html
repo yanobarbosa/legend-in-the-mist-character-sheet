@@ -1,0 +1,103 @@
+<button id="campaigns-open" type="button">Campanhas e personagens</button>
+<button id="cloud-editor-close" type="button" hidden>Voltar à ficha local</button>
+<dialog id="campaigns-dialog" aria-labelledby="campaigns-title">
+  <header class="cloud-row">
+    <h2 id="campaigns-title">Campanhas e personagens</h2>
+    <button type="button" id="campaigns-close">Fechar</button>
+  </header>
+  <p id="cloud-status" role="status">Conectando ao Firebase…</p>
+  <section id="cloud-login" hidden>
+    <div class="cloud-row">
+      <button id="cloud-google" class="google-signin" type="button">
+        <img src="https://www.gstatic.com/images/branding/googleg/1x/googleg_standard_color_128dp.png" alt="">
+        Entrar com Google
+      </button>
+      <button id="cloud-google-cancel" type="button" hidden>Cancelar login</button>
+    </div>
+    <form id="cloud-auth-form">
+      <label>E-mail <input type="email" name="email" autocomplete="email" required></label>
+      <label>Senha <input type="password" name="password" autocomplete="current-password" minlength="6" required></label>
+      <div class="cloud-row">
+        <button type="submit" value="login">Entrar</button>
+        <button type="submit" value="signup">Criar conta</button>
+        <button type="submit" value="reset" formnovalidate>Redefinir senha</button>
+      </div>
+    </form>
+  </section>
+  <section id="cloud-account" hidden>
+    <div class="cloud-row">
+      <span id="cloud-email"></span>
+      <button type="button" id="cloud-logout">Sair</button>
+    </div>
+    <section id="cloud-invite" hidden>
+      <h3>Convite para <span id="cloud-invite-name"></span></h3>
+      <form id="cloud-join">
+        <label>Personagem <select name="character"></select></label>
+        <label id="cloud-join-name">Nome do novo personagem <input name="name" maxlength="100"></label>
+        <button type="submit">Entrar na campanha</button>
+      </form>
+    </section>
+    <h3>Meus personagens</h3>
+    <form id="cloud-save">
+      <p id="cloud-editing" hidden></p>
+      <label id="cloud-visibility">Visibilidade
+        <select name="visibility">
+          <option value="private">Privada</option>
+          <option value="public">Pública para usuários do app</option>
+          <option value="campaign">Jogadores da mesma campanha</option>
+          <option value="link">Qualquer pessoa com o link</option>
+        </select>
+      </label>
+      <div class="cloud-row">
+        <button type="submit" id="cloud-stage">Adicionar ficha atual à sincronização</button>
+      </div>
+    </form>
+    <ul id="cloud-characters" class="cloud-list"></ul>
+    <h3>Meus agressores</h3>
+    <ul id="cloud-aggressors" class="cloud-list"></ul>
+    <h3>Sincronização pendente</h3>
+    <ul id="cloud-pending" class="cloud-list"></ul>
+    <h3>Minhas campanhas</h3>
+    <form id="cloud-create">
+      <label>Nome da campanha <input name="name" maxlength="100" required></label>
+      <button type="submit">Criar campanha</button>
+    </form>
+    <ul id="cloud-campaigns" class="cloud-list"></ul>
+    <section id="cloud-roster" hidden>
+      <h3 id="cloud-roster-title"></h3>
+      <ul id="cloud-roster-list" class="cloud-list"></ul>
+    </section>
+    <h3>Personagens públicos</h3>
+    <button type="button" id="cloud-public-open">Listar fichas públicas</button>
+    <ul id="cloud-public" class="cloud-list"></ul>
+    <button type="button" id="cloud-public-more" hidden>Carregar mais</button>
+  </section>
+  <section id="cloud-link" hidden>
+    <label>Link <input id="cloud-link-value" type="url" readonly></label>
+    <button type="button" id="cloud-copy">Copiar link</button>
+  </section>
+</dialog>
+<dialog id="cloud-comparison" aria-labelledby="cloud-comparison-title">
+  <header class="cloud-row">
+    <h2 id="cloud-comparison-title"></h2>
+    <button id="cloud-comparison-close" type="button">Fechar</button>
+  </header>
+  <p id="cloud-comparison-status" role="status"></p>
+  <div class="cloud-diff-scroll">
+    <table>
+      <thead><tr><th scope="col">Campo</th><th scope="col">Nuvem</th><th scope="col">Local</th></tr></thead>
+      <tbody id="cloud-comparison-rows"></tbody>
+    </table>
+  </div>
+  <div class="cloud-row">
+    <button id="cloud-keep-cloud" type="button">Manter versão da nuvem</button>
+    <button id="cloud-keep-local" type="button">Manter versão local</button>
+  </div>
+</dialog>
+<dialog id="cloud-viewer" aria-labelledby="cloud-viewer-title">
+  <header class="cloud-row">
+    <h2 id="cloud-viewer-title"></h2>
+    <button type="button" id="cloud-viewer-close">Fechar ficha</button>
+  </header>
+  <iframe title="Ficha em modo de leitura" id="cloud-viewer-frame" referrerpolicy="no-referrer"></iframe>
+</dialog>

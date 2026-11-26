@@ -1,0 +1,59 @@
+{
+  "name": "legend-in-the-mist-editor",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Editor de fichas de Heróis e Agressores para Legend in the Mist",
+  "homepage": "https://legend-mist-fichas.web.app/",
+  "author": "Legend in the Mist Desktop",
+  "desktopName": "app.web.legend-mist-fichas.desktop",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack:linux": "electron-builder --linux --x64 --publish never",
+    "pack:windows": "electron-builder --win dir --x64 --publish never && node build-windows.cjs"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.web.legend-mist-fichas",
+    "productName": "Legend in the Mist",
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true
+    },
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "google-signin.cjs",
+      "offline.html",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../web/icons/icon-512.png", "to": "icon.png" }
+    ],
+    "linux": {
+      "icon": "../web/icons/icon-512.png",
+      "category": "Game",
+      "syncDesktopName": true,
+      "maintainer": "Legend in the Mist <desktop@localhost>",
+      "target": ["pacman", "deb"],
+      "artifactName": "legend-in-the-mist-${version}-${arch}.${ext}"
+    },
+    "pacman": {
+      "artifactName": "legend-in-the-mist-${version}-x86_64.pkg.tar.zst",
+      "compression": "zstd",
+      "depends": ["gtk3", "nss", "alsa-lib", "libcups", "mesa", "libxss", "libxkbcommon"]
+    },
+    "win": {
+      "icon": "../web/icons/icon-512.png",
+      "target": "dir"
+    }
+  }
+}

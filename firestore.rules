@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+    function campaignPath(id) {
+      return /databases/$(database)/documents/campaigns/$(id);
+    }
+    function memberPath(id, uid) {
+      return /databases/$(database)/documents/campaigns/$(id)/members/$(uid);
+    }
+    function characterPath(id) {
+      return /databases/$(database)/documents/characters/$(id);
+    }
+    function invitePath(token) {
+      return /databases/$(database)/documents/invites/$(token);
+    }
+    function narrator(id) {
+      return signedIn() && get(campaignPath(id)).data.narrator == request.auth.uid;
+    }
+    function member(id) {
+      return signedIn() && exists(memberPath(id, request.auth.uid));
+    }
+    function linkedReader(data) {
+      return signedIn() && data.campaign != '' &&
+        (narrator(data.campaign) || (data.visibility == 'campaign' && member(data.campaign)));
+    }
+    function isToken(token) {
+      return token is string && token.matches('^[a-f0-9]{32}$');
+    }
+    function validName(name) {
+      return name is string && name.size() > 0 && name.size() <= 100;
+    }
+    function validCharacter(data) {
+      return data.keys().hasOnly(['owner', 'name', 'sheet', 'visibility', 'campaign', 'token']) &&
+        isUser(data.owner) && validName(data.name) &&
+        data.sheet is string && data.sheet.size() <= 900000 &&
+        data.visibility in ['private', 'public', 'campaign', 'link'] &&
+        data.campaign is string &&
+        (data.visibility == 'link' ? isToken(data.token) : data.token == '');
+    }
+    function validLinkage(data, id) {
+      return data.campaign == '' ||
+        getAfter(memberPath(data.campaign, data.owner)).data.character == id;
+    }
+    function activeInvite(data) {
+      return request.time < data.created + duration.value(7, 'd') &&
+        exists(campaignPath(data.campaign));
+    }
+
+    match /characters/{id} {
+      allow get: if (signedIn() && resource == null) || isUser(resource.data.owner) ||
+        (signedIn() && resource.data.visibility == 'public') || linkedReader(resource.data);
+      allow list: if signedIn() &&
+        (resource.data.owner == request.auth.uid || resource.data.visibility == 'public' ||
+         (resource.data.visibility == 'campaign' && member(resource.data.campaign)));
+      allow create: if validCharacter(request.resource.data) && validLinkage(request.resource.data, id);
+      allow update: if isUser(resource.data.owner) && validCharacter(request.resource.data) &&
+        validLinkage(request.resource.data, id) &&
+        (resource.data.campaign == '' || resource.data.campaign == request.resource.data.campaign ||
+         !existsAfter(memberPath(resource.data.campaign, resource.data.owner)));
+      allow delete: if isUser(resource.data.owner) && resource.data.campaign == '';
+    }
+
+    match /owners/{uid}/aggressors/{id} {
+      allow read, delete: if isUser(uid);
+      allow create, update: if isUser(uid) &&
+        request.resource.data.keys().hasOnly(['owner', 'name', 'sheet']) &&
+        request.resource.data.owner == uid && validName(request.resource.data.name) &&
+        request.resource.data.sheet is string && request.resource.data.sheet.size() <= 900000;
+    }
+
+    match /shares/{token} {
+      function source() {
+        return get(characterPath(resource.data.character)).data;
+      }
+      function validShare(data) {
+        let character = getAfter(characterPath(data.character)).data;
+        return data.keys().hasOnly(['character', 'name', 'owner', 'sheet']) &&
+          isUser(data.owner) && character.owner == data.owner &&
+          character.visibility == 'link' && character.token == token &&
+          character.name == data.name && character.sheet == data.sheet;
+      }
+      allow get: if source().visibility == 'link' && source().token == token &&
+        source().name == resource.data.name && source().sheet == resource.data.sheet;
+      allow create: if isToken(token) && validShare(request.resource.data);
+      allow update: if isUser(resource.data.owner) && validShare(request.resource.data);
+      allow delete: if isUser(resource.data.owner);
+    }
+
+    match /campaigns/{id} {
+      allow get: if narrator(id) || member(id);
+      allow list: if isUser(resource.data.narrator);
+      allow create: if request.resource.data.keys().hasOnly(['narrator', 'name']) &&
+        isUser(request.resource.data.narrator) && validName(request.resource.data.name);
+
+      match /members/{uid} {
+        function validJoin(data) {
+          let invite = get(invitePath(data.invite)).data;
+          let character = getAfter(characterPath(data.character)).data;
+          return data.keys().hasOnly(['character', 'invite']) &&
+            invite.campaign == id && activeInvite(invite) &&
+            !existsAfter(invitePath(data.invite)) &&
+            character.owner == uid && character.campaign == id;
+        }
+        allow get: if isUser(uid) || narrator(id);
+        allow list: if narrator(id);
+        allow create: if isUser(uid) && validJoin(request.resource.data);
+        allow delete: if isUser(uid) &&
+          getAfter(characterPath(resource.data.character)).data.campaign != id;
+      }
+    }
+
+    match /invites/{token} {
+      allow get: if signedIn() && activeInvite(resource.data);
+      allow create: if isToken(token) &&
+        request.resource.data.keys().hasOnly(['campaign', 'name', 'created']) &&
+        narrator(request.resource.data.campaign) &&
+        request.resource.data.name == get(campaignPath(request.resource.data.campaign)).data.name &&
+        request.resource.data.created == request.time;
+      allow delete: if signedIn() && activeInvite(resource.data) &&
+        !exists(memberPath(resource.data.campaign, request.auth.uid)) &&
+        getAfter(memberPath(resource.data.campaign, request.auth.uid)).data.invite == token;
+    }
+  }
+}

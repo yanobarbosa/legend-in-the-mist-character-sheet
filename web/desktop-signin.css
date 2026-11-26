@@ -1,0 +1,9 @@
+:root { color-scheme: dark; font: 16px/1.5 system-ui, sans-serif; color: #efe7d9; background: #191815; }
+body { min-height: 100dvh; margin: 0; display: grid; place-items: center; }
+main { width: min(420px, calc(100vw - 48px)); box-sizing: border-box; padding: 28px; border: 1px solid #504638; border-radius: 10px; background: #24211d; }
+h1 { margin: 0; color: #f1dfc3; font: 24px Georgia, serif; }
+#signin-status { margin: 12px 0 0; font-size: .875rem; }
+#signin-status:empty { display: none; }
+.google-signin { display: inline-flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px 12px; font: 500 14px system-ui, sans-serif; color: #1f1f1f; background: #fff; border: 1px solid #747775; border-radius: 5px; cursor: pointer; }
+.google-signin img { width: 18px; height: 18px; }
+.google-signin:disabled { opacity: .65; cursor: default; }
