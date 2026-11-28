@@ -7,8 +7,8 @@ Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrat
 | Onde | Estado verificado |
 | --- | --- |
 | [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Corresponde ao build local verificado. Inclui a Biblioteca unificada, a Mesa geral e por campanha e as Cartas de Tema de História. É um canal temporário. |
-| [Produção no Firebase](https://legend-mist-fichas.web.app/) | Serve um build anterior. Já tem a impressão compatível e os editores de Heróis e Desafios. Os módulos atuais da Mesa, a Biblioteca unificada e a nova Carta de Tema de História estão no canal de testes. |
-| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | A branch padrão é `main`. Na verificação deste relatório, o GitHub servia um estado anterior ao da branch local. A branch local e o canal de testes são as referências para os recursos descritos. |
+| [Produção no Firebase](https://legend-mist-fichas.web.app/) | Serve o build validado com a Biblioteca unificada, a Mesa geral e por campanha e as Cartas de Tema de História. As regras e os índices do Firestore também foram publicados. |
+| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | A branch padrão é `main`. Os instaladores desktop são distribuídos pela seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases). |
 
 O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. O código e os pacotes desktop locais estão na versão `1.2.0`. Os instaladores x64 gerados ficam em `desktop/release/`.
 
@@ -147,7 +147,6 @@ O projeto Firebase chama-se `legend-mist-fichas`. Para um build de teste, use `f
 
 ## Pontos para continuidade
 
-- O build com a Mesa e as Cartas de Tema de História está publicado para teste. A produção e o GitHub têm conteúdo anterior. A promoção para produção e a atualização do repositório são operações distintas.
 - A sincronização existente é a publicação manual de fichas. As cenas e suas alterações de sessão permanecem no dispositivo. A Narradora consulta fichas publicadas de outros jogadores em leitura.
 - O fluxo desktop confirmado usou Electron no Linux. Os artefatos Windows e Linux existem localmente. Android e iOS são atendidos pela PWA.
 - Mudanças na interface devem manter a composição da ficha principal e preservar a leitura de fichas, pendências e cenas antigas. Alterações nas permissões devem ser verificadas nos emuladores antes de publicar Firestore.
