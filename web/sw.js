@@ -4,7 +4,8 @@ const url = (path) => new URL(path, self.registration.scope).href;
 const entry = url('index.html');
 const assets = [entry, url('manifest.webmanifest'), url('favicon.ico'), url('register.js'),
   url('campaigns.css'), url('campaigns.js'), url('campaign-store.js'), url('sheet-drafts.js'), url('sheet-diff.js'),
-  url('icons/icon-192.png'), url('icons/icon-512.png')];
+  url('icons/icon-192.png'), url('icons/icon-512.png'),
+  url('mist-rules.js'), url('mist-controls.js'), url('mist-table.css'), url('mist-table.js')];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(cacheName).then((cache) =>

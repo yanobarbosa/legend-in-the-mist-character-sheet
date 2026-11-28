@@ -1,5 +1,19 @@
 <button id="campaigns-open" type="button">Campanhas e personagens</button>
+<button id="open-link" type="button" aria-haspopup="dialog">Abrir link</button>
 <button id="cloud-editor-close" type="button" hidden>Voltar à ficha local</button>
+<dialog id="open-link-dialog" aria-labelledby="open-link-title">
+  <header class="cloud-row">
+    <h2 id="open-link-title">Abrir link</h2>
+    <button type="button" id="open-link-close">Fechar</button>
+  </header>
+  <form id="open-link-form">
+    <label>Link de convite ou de ficha compartilhada
+      <input name="link" type="url" required autocomplete="off" inputmode="url" autofocus>
+    </label>
+    <p id="open-link-status" role="status"></p>
+    <button type="submit">Abrir</button>
+  </form>
+</dialog>
 <dialog id="campaigns-dialog" aria-labelledby="campaigns-title">
   <header class="cloud-row">
     <h2 id="campaigns-title">Campanhas e personagens</h2>
@@ -29,6 +43,13 @@
       <span id="cloud-email"></span>
       <button type="button" id="cloud-logout">Sair</button>
     </div>
+    <form id="cloud-public-name">
+      <label>Nome público <input name="displayName" maxlength="60" autocomplete="nickname" required></label>
+      <div class="cloud-row">
+        <button type="submit">Salvar nome</button>
+        <button id="cloud-my-profile" type="button">Meu perfil</button>
+      </div>
+    </form>
     <section id="cloud-invite" hidden>
       <h3>Convite para <span id="cloud-invite-name"></span></h3>
       <form id="cloud-join">
@@ -37,26 +58,10 @@
         <button type="submit">Entrar na campanha</button>
       </form>
     </section>
-    <h3>Meus personagens</h3>
-    <form id="cloud-save">
-      <p id="cloud-editing" hidden></p>
-      <label id="cloud-visibility">Visibilidade
-        <select name="visibility">
-          <option value="private">Privada</option>
-          <option value="public">Pública para usuários do app</option>
-          <option value="campaign">Jogadores da mesma campanha</option>
-          <option value="link">Qualquer pessoa com o link</option>
-        </select>
-      </label>
-      <div class="cloud-row">
-        <button type="submit" id="cloud-stage">Adicionar ficha atual à sincronização</button>
-      </div>
-    </form>
+    <h3>Heróis na conta</h3>
     <ul id="cloud-characters" class="cloud-list"></ul>
-    <h3>Meus agressores</h3>
+    <h3>Desafios na conta</h3>
     <ul id="cloud-aggressors" class="cloud-list"></ul>
-    <h3>Sincronização pendente</h3>
-    <ul id="cloud-pending" class="cloud-list"></ul>
     <h3>Minhas campanhas</h3>
     <form id="cloud-create">
       <label>Nome da campanha <input name="name" maxlength="100" required></label>
@@ -77,6 +82,27 @@
     <button type="button" id="cloud-copy">Copiar link</button>
   </section>
 </dialog>
+<dialog id="cloud-save-dialog" aria-labelledby="cloud-save-title">
+  <header class="cloud-row">
+    <h2 id="cloud-save-title">Enviar à nuvem</h2>
+    <button type="button" id="cloud-save-close">Fechar</button>
+  </header>
+  <p id="cloud-save-description"></p>
+    <form id="cloud-save">
+      <label id="cloud-visibility">Visibilidade
+        <select name="visibility">
+          <option value="private">Privada</option>
+          <option value="public">Pública para usuários do app</option>
+          <option value="campaign">Jogadores da mesma campanha</option>
+          <option value="link">Qualquer pessoa com o link</option>
+        </select>
+      </label>
+      <div class="cloud-row">
+        <button type="submit" id="cloud-stage">Enviar à nuvem</button>
+      </div>
+    </form>
+  <p id="cloud-save-status" role="status"></p>
+</dialog>
 <dialog id="cloud-comparison" aria-labelledby="cloud-comparison-title">
   <header class="cloud-row">
     <h2 id="cloud-comparison-title"></h2>
@@ -85,19 +111,32 @@
   <p id="cloud-comparison-status" role="status"></p>
   <div class="cloud-diff-scroll">
     <table>
-      <thead><tr><th scope="col">Campo</th><th scope="col">Nuvem</th><th scope="col">Local</th></tr></thead>
+      <thead><tr><th scope="col">Campo</th><th scope="col">Nuvem</th><th scope="col">Neste dispositivo</th></tr></thead>
       <tbody id="cloud-comparison-rows"></tbody>
     </table>
   </div>
   <div class="cloud-row">
-    <button id="cloud-keep-cloud" type="button">Manter versão da nuvem</button>
-    <button id="cloud-keep-local" type="button">Manter versão local</button>
+    <button id="cloud-keep-cloud" type="button">Usar versão da nuvem</button>
+    <button id="cloud-keep-local" type="button">Enviar minhas alterações</button>
   </div>
 </dialog>
 <dialog id="cloud-viewer" aria-labelledby="cloud-viewer-title">
   <header class="cloud-row">
     <h2 id="cloud-viewer-title"></h2>
+    <span id="cloud-viewer-author" hidden></span>
     <button type="button" id="cloud-viewer-close">Fechar ficha</button>
   </header>
   <iframe title="Ficha em modo de leitura" id="cloud-viewer-frame" referrerpolicy="no-referrer"></iframe>
+</dialog>
+<dialog id="cloud-profile" aria-labelledby="cloud-profile-name">
+  <header class="cloud-row">
+    <h2 id="cloud-profile-name">Perfil</h2>
+    <button id="cloud-profile-close" type="button">Fechar perfil</button>
+  </header>
+  <p id="cloud-profile-status" role="status"></p>
+  <h3>Personagens públicos</h3>
+  <ul id="cloud-profile-characters" class="cloud-list"></ul>
+  <button id="cloud-profile-more" type="button" hidden>Carregar mais</button>
+  <h3>Campanhas</h3>
+  <ul id="cloud-profile-campaigns" class="cloud-list"></ul>
 </dialog>

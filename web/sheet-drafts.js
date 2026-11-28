@@ -3,13 +3,22 @@ let database;
 function openDatabase() {
   if (!database) {
     database = new Promise((resolve, reject) => {
-      const request = indexedDB.open('legend-in-the-mist-sync', 1);
-      request.onupgradeneeded = () => {
-        request.result.createObjectStore('drafts', { keyPath: ['owner', 'kind', 'id'] })
+      const request = indexedDB.open('legend-in-the-mist-sync', 2);
+      request.onupgradeneeded = event => {
+        if (!event.oldVersion) {
+          request.result.createObjectStore('drafts', { keyPath: ['owner', 'kind', 'id'] })
+            .createIndex('owner', 'owner');
+        }
+        request.result.createObjectStore('uploads', { keyPath: ['owner', 'kind', 'localId'] })
           .createIndex('owner', 'owner');
       };
-      request.onsuccess = () => resolve(request.result);
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => { db.close(); database = null; };
+        resolve(db);
+      };
       request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error('Recarregue as outras abas do editor para atualizar a biblioteca da conta.'));
     }).catch(error => {
       database = null;
       throw error;
@@ -18,15 +27,15 @@ function openDatabase() {
   return database;
 }
 
-async function access(mode, execute) {
+async function access(mode, execute, stores = ['drafts']) {
   const db = await openDatabase();
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction('drafts', mode);
-    const store = transaction.objectStore('drafts');
+    const transaction = db.transaction(stores, mode);
+    const store = transaction.objectStore(stores[0]);
     let result;
     transaction.oncomplete = () => resolve(result);
     transaction.onabort = () => reject(transaction.error);
-    execute(store, value => { result = value; });
+    execute(store, value => { result = value; }, transaction);
   });
 }
 
@@ -54,13 +63,35 @@ export function writeDraft(record, previousVersion) {
   });
 }
 
-export function removeDraft(record) {
-  return access('readwrite', (store, done) => {
+export function removeDraft(record, discardUpload = false) {
+  const unlink = discardUpload && record.firstUpload && record.localId;
+  return access('readwrite', (store, done, transaction) => {
     const request = store.get(key(record));
     request.onsuccess = () => {
       if (request.result?.version !== record.version) return done(false);
       store.delete(key(record));
+      if (unlink) transaction.objectStore('uploads').delete([record.owner, record.kind, record.localId]);
       done(true);
     };
-  });
+  }, unlink ? ['drafts', 'uploads'] : ['drafts']);
+}
+
+export const listUploads = owner => access('readonly', (store, done) => {
+  const request = store.index('owner').getAll(owner);
+  request.onsuccess = () => done(request.result);
+}, ['uploads']);
+
+export function stageUpload(record, localId) {
+  return access('readwrite', (drafts, done, transaction) => {
+    const uploads = transaction.objectStore('uploads');
+    const request = uploads.get([record.owner, record.kind, localId]);
+    request.onsuccess = () => {
+      if (request.result) return done(request.result);
+      const draft = { ...record, localId, firstUpload: true, version: crypto.randomUUID() };
+      const link = { owner: record.owner, kind: record.kind, localId, id: record.id };
+      drafts.add(draft);
+      uploads.add(link);
+      done(link);
+    };
+  }, ['drafts', 'uploads']);
 }

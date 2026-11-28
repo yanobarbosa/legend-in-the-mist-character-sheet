@@ -1,8 +1,8 @@
 {
   "name": "legend-in-the-mist-editor",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
-  "description": "Editor de fichas de Heróis e Agressores para Legend in the Mist",
+  "description": "Editor de Heróis e Cartas de Desafio para Legend in the Mist",
   "homepage": "https://legend-mist-fichas.web.app/",
   "author": "Legend in the Mist Desktop",
   "desktopName": "app.web.legend-mist-fichas.desktop",

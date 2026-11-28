@@ -19,6 +19,9 @@ service cloud.firestore {
     function invitePath(token) {
       return /databases/$(database)/documents/invites/$(token);
     }
+    function profileCampaignPath(uid, id) {
+      return /databases/$(database)/documents/profiles/$(uid)/campaigns/$(id);
+    }
     function narrator(id) {
       return signedIn() && get(campaignPath(id)).data.narrator == request.auth.uid;
     }
@@ -50,6 +53,31 @@ service cloud.firestore {
     function activeInvite(data) {
       return request.time < data.created + duration.value(7, 'd') &&
         exists(campaignPath(data.campaign));
+    }
+    function campaignRole(id, uid) {
+      return getAfter(campaignPath(id)).data.narrator == uid ? 'narrator' : 'player';
+    }
+    function hasCampaignCredit(id, uid, name, role) {
+      let credit = getAfter(profileCampaignPath(uid, id)).data;
+      return credit.name == name && credit.role == role;
+    }
+
+    match /profiles/{uid} {
+      allow get: if signedIn();
+      allow create, update: if isUser(uid) &&
+        request.resource.data.keys().hasOnly(['displayName']) &&
+        validName(request.resource.data.displayName) && request.resource.data.displayName.size() <= 60;
+
+      match /campaigns/{id} {
+        allow read: if signedIn();
+        allow create, update: if isUser(uid) &&
+          request.resource.data.keys().hasOnly(['name', 'role']) &&
+          request.resource.data.name == getAfter(campaignPath(id)).data.name &&
+          request.resource.data.role == campaignRole(id, uid) &&
+          (request.resource.data.role == 'narrator' || existsAfter(memberPath(id, uid)));
+        allow delete: if isUser(uid) && campaignRole(id, uid) == 'player' &&
+          !existsAfter(memberPath(id, uid));
+      }
     }
 
     match /characters/{id} {
@@ -96,7 +124,8 @@ service cloud.firestore {
       allow get: if narrator(id) || member(id);
       allow list: if isUser(resource.data.narrator);
       allow create: if request.resource.data.keys().hasOnly(['narrator', 'name']) &&
-        isUser(request.resource.data.narrator) && validName(request.resource.data.name);
+        isUser(request.resource.data.narrator) && validName(request.resource.data.name) &&
+        hasCampaignCredit(id, request.auth.uid, request.resource.data.name, 'narrator');
 
       match /members/{uid} {
         function validJoin(data) {
@@ -105,13 +134,15 @@ service cloud.firestore {
           return data.keys().hasOnly(['character', 'invite']) &&
             invite.campaign == id && activeInvite(invite) &&
             !existsAfter(invitePath(data.invite)) &&
-            character.owner == uid && character.campaign == id;
+            character.owner == uid && character.campaign == id &&
+            hasCampaignCredit(id, uid, invite.name, campaignRole(id, uid));
         }
         allow get: if isUser(uid) || narrator(id);
         allow list: if narrator(id);
         allow create: if isUser(uid) && validJoin(request.resource.data);
         allow delete: if isUser(uid) &&
-          getAfter(characterPath(resource.data.character)).data.campaign != id;
+          getAfter(characterPath(resource.data.character)).data.campaign != id &&
+          (campaignRole(id, uid) == 'narrator' || !existsAfter(profileCampaignPath(uid, id)));
       }
     }
 

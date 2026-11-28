@@ -1,10 +1,15 @@
 const path = require('node:path');
+const { mkdirSync } = require('node:fs');
+const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } = require('electron');
 const { desktopGoogleSignIn } = require('./google-signin.cjs');
 
 const productName = 'Legend in the Mist';
-const home = new URL('https://legend-mist-fichas.web.app/');
+const stableHome = new URL('https://legend-mist-fichas.web.app/');
+const hasPreview = app.commandLine.hasSwitch('preview-url');
+const home = hasPreview ? previewHome(app.commandLine.getSwitchValue('preview-url')) : stableHome;
 const offlinePage = path.join(__dirname, 'offline.html');
+const offlineUrl = pathToFileURL(offlinePage).href;
 const webPreferences = {
   contextIsolation: true,
   nodeIntegration: false,
@@ -12,11 +17,29 @@ const webPreferences = {
 };
 let window;
 let googleAttempt;
+const linkReady = new WeakSet();
+
+function previewHome(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && /^legend-mist-fichas--interface-[a-z0-9]+\.web\.app$/.test(url.hostname) &&
+        url.pathname === '/' && !url.port && !url.username && !url.password && !url.search && !url.hash) return url;
+  } catch {}
+  return null;
+}
+
+function isTrustedEditor(event) {
+  return event.sender === window?.webContents && event.senderFrame && !event.senderFrame.parent &&
+    Boolean(editorUrl(event.senderFrame.url));
+}
 
 function trustedEditor(event) {
-  if (event.sender !== window?.webContents || !event.senderFrame || event.senderFrame.parent ||
-      !editorUrl(event.senderFrame.url)) throw new Error('Acesso restrito ao editor.');
+  if (!isTrustedEditor(event)) throw new Error('Acesso restrito ao editor.');
 }
+
+ipcMain.on('editor-links-ready', event => {
+  if (isTrustedEditor(event)) linkReady.add(event.sender);
+});
 
 ipcMain.handle('google-sign-in', async event => {
   trustedEditor(event);
@@ -47,10 +70,10 @@ function editorPermission(permission, requestingUrl) {
   return permission === 'clipboard-sanitized-write' && Boolean(editorUrl(requestingUrl));
 }
 
-function editorUrl(value) {
+function editorUrl(value, origin = home?.origin) {
   try {
     const url = new URL(value);
-    if (url.origin === home.origin && ['/', '/index.html'].includes(url.pathname) &&
+    if (url.origin === origin && ['/', '/index.html'].includes(url.pathname) &&
         !url.username && !url.password) return url;
   } catch {
     return null;
@@ -58,16 +81,31 @@ function editorUrl(value) {
   return null;
 }
 
-function openCopiedLink() {
-  const url = editorUrl(clipboard.readText().trim());
-  if (!url) {
-    void dialog.showMessageBox(window, {
+async function openCopiedLink() {
+  const target = window;
+  const contents = target?.webContents;
+  if (!contents) return;
+  let value = '';
+  try {
+    value = (await clipboard.readText()).trim();
+  } catch {}
+  if (target !== window || contents.isDestroyed()) return;
+  const url = editorUrl(value) || editorUrl(value, stableHome.origin) ||
+    editorUrl(value, 'https://legend-mist-fichas.firebaseapp.com');
+  if (editorUrl(contents.getURL()) && linkReady.has(contents)) {
+    contents.send('open-editor-link', url?.href || '');
+    return;
+  }
+  if (!url && contents.getURL() !== offlineUrl) {
+    void dialog.showMessageBox(target, {
       type: 'info',
       message: 'Copie um link do editor, de uma campanha ou de uma ficha compartilhada.',
     });
     return;
   }
-  void window.loadURL(url.href).catch(() => {});
+  const destination = new URL(home);
+  if (url) destination.hash = url.hash;
+  void target.loadURL(destination.href).catch(() => {});
 }
 
 function createMenu() {
@@ -116,19 +154,28 @@ function createWindow() {
     minWidth: 420,
     minHeight: 520,
     backgroundColor: '#191815',
+    autoHideMenuBar: true,
     webPreferences: { ...webPreferences, preload: path.join(__dirname, 'preload.cjs') },
   });
   window = appWindow;
 
   const contents = appWindow.webContents;
   contents.on('will-navigate', event => {
+    if (contents.getURL() === offlineUrl && event.url === stableHome.href && hasPreview) {
+      event.preventDefault();
+      void appWindow.loadURL(home.href).catch(() => {});
+      return;
+    }
     if (!editorUrl(event.url)) event.preventDefault();
   });
   contents.on('will-redirect', event => {
     if (event.isMainFrame && !editorUrl(event.url)) event.preventDefault();
   });
   contents.on('did-start-navigation', event => {
-    if (event.isMainFrame && !event.isSameDocument) googleAttempt?.cancel();
+    if (event.isMainFrame && !event.isSameDocument) {
+      linkReady.delete(contents);
+      googleAttempt?.cancel();
+    }
   });
 
   // The sheet editors create their print document in an empty child window.
@@ -159,8 +206,16 @@ function createWindow() {
 app.setName(productName);
 app.setAppUserModelId('app.web.legend-mist-fichas');
 app.enableSandbox();
+if (home && hasPreview) {
+  const previewProfile = path.join(app.getPath('userData'), 'previews', home.hostname);
+  mkdirSync(previewProfile, { recursive: true });
+  app.setPath('userData', previewProfile);
+}
 
-if (!app.requestSingleInstanceLock()) {
+if (!home) {
+  dialog.showErrorBox(productName, 'Use a URL HTTPS do canal interface do Firebase em --preview-url.');
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {

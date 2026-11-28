@@ -6,9 +6,10 @@ const output = new URL('dist/', root);
 const original = await readFile(new URL('Editor_Legend_in_the_Mist_Unificado.html', root), 'utf8');
 const worker = await readFile(new URL('web/sw.js', root), 'utf8');
 const campaigns = await readFile(new URL('web/campaigns.html', root), 'utf8');
-const campaignButtonEnd = campaigns.indexOf('<dialog');
+const navigationButtonsEnd = campaigns.indexOf('<dialog');
 
-const entry = original.replace('href="./web/favicon.ico"', 'href="./favicon.ico"').replace('</head>', `
+const entry = original.replace('href="./web/favicon.ico"', 'href="./favicon.ico"')
+  .replaceAll('./web/mist-', './mist-').replace('</head>', `
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#211d1a">
 <link rel="apple-touch-icon" href="./icons/icon-192.png">
@@ -16,12 +17,13 @@ const entry = original.replace('href="./web/favicon.ico"', 'href="./favicon.ico"
 <link rel="stylesheet" href="./campaigns.css">
 <script type="module" src="./campaigns.js"></script>
 </head>`).replace('<div id="navigation-actions"></div>',
-  '<div id="navigation-actions">' + campaigns.slice(0, campaignButtonEnd) + '</div>')
-  .replace('</body></html>', campaigns.slice(campaignButtonEnd) + '</body></html>');
+  '<div id="navigation-actions">' + campaigns.slice(0, navigationButtonsEnd) + '</div>')
+  .replace('</body></html>', campaigns.slice(navigationButtonsEnd) + '</body></html>');
 
 const assets = ['manifest.webmanifest', 'favicon.ico', 'register.js', 'campaigns.css', 'campaigns.js',
   'campaign-store.js', 'sheet-drafts.js', 'sheet-diff.js', 'desktop-signin.html', 'desktop-signin.js',
-  'desktop-signin.css', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'desktop-signin.css', 'icons/icon-192.png', 'icons/icon-512.png',
+  'mist-rules.js', 'mist-controls.js', 'mist-table.css', 'mist-table.js'];
 const hash = createHash('sha256').update(entry).update(worker);
 await mkdir(new URL('icons/', output), { recursive: true });
 

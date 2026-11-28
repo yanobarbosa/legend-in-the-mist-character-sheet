@@ -1,4 +1,4 @@
-#campaigns-open, #cloud-editor-close, #campaigns-dialog button, #cloud-viewer button, #cloud-comparison button {
+:is(#campaigns-dialog, #cloud-save-dialog, #cloud-viewer, #cloud-comparison, #cloud-profile, #open-link-dialog) button {
   background: #302621;
   color: #f4ead7;
   border: 1px solid #78614d;
@@ -7,7 +7,7 @@
   font: inherit;
   cursor: pointer;
 }
-#campaigns-dialog, #cloud-viewer, #cloud-comparison {
+:is(#campaigns-dialog, #cloud-save-dialog, #cloud-viewer, #cloud-comparison, #cloud-profile, #open-link-dialog) {
   background: #211d1a;
   color: #f4ead7;
   border: 1px solid #78614d;
@@ -15,10 +15,10 @@
   width: min(680px, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
 }
-#campaigns-dialog::backdrop, #cloud-viewer::backdrop, #cloud-comparison::backdrop { background: #000a; }
-#campaigns-dialog h2, #cloud-viewer h2, #cloud-comparison h2 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
-#campaigns-dialog label { display: grid; gap: 4px; margin: 8px 0; }
-#campaigns-dialog input, #campaigns-dialog select {
+:is(#campaigns-dialog, #cloud-save-dialog, #cloud-viewer, #cloud-comparison, #cloud-profile, #open-link-dialog)::backdrop { background: #000a; }
+:is(#campaigns-dialog, #cloud-save-dialog, #cloud-viewer, #cloud-comparison, #cloud-profile, #open-link-dialog) h2 { margin: 0; font-size: 1.2rem; overflow-wrap: anywhere; }
+:is(#campaigns-dialog, #cloud-save-dialog, #open-link-dialog) label { display: grid; gap: 4px; margin: 8px 0; }
+:is(#campaigns-dialog, #cloud-save-dialog, #open-link-dialog) :is(input, select) {
   background: #302621;
   color: inherit;
   border: 1px solid #78614d;
@@ -32,8 +32,18 @@
 .cloud-row h2 { flex: 1; }
 .cloud-list { display: grid; gap: 8px; list-style: none; padding: 0; }
 .cloud-list li { border-bottom: 1px solid #574438; padding: 4px 0 8px; overflow-wrap: anywhere; }
-#cloud-status:empty { display: none; }
-#cloud-status[data-error="true"] { color: #ffb6a4; }
+#open-link-dialog { width: min(540px, calc(100% - 24px)); }
+#cloud-status:empty, #cloud-profile-status:empty, #open-link-status:empty { display: none; }
+#cloud-status[data-error="true"], #cloud-profile-status[data-error="true"], #open-link-status { color: #ffb6a4; }
+#campaigns-dialog .cloud-author, #cloud-viewer .cloud-author {
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: #e5c28b;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
 #cloud-viewer { width: min(1000px, calc(100% - 16px)); height: calc(100dvh - 16px); }
 #cloud-viewer[open] { display: flex; flex-direction: column; gap: 8px; }
 #cloud-viewer-frame { position: static; flex: 1; min-height: 0; width: 100%; border: 0; background: #211d1a; }
@@ -58,3 +68,9 @@ body:has(#cloud-editor-frame[data-kind="agressores"]) #agressores { visibility: 
 }
 #campaigns-dialog .google-signin img { width: 18px; height: 18px; }
 #campaigns-dialog .google-signin:disabled { opacity: .65; cursor: default; }
+
+#cloud-save-dialog { width: min(450px, calc(100% - 24px)); }
+#cloud-save-status, #cloud-save-dialog [role=status] { color: #ffb6a4; }
+#cloud-save-status:empty { display: none; }
+#cloud-save-dialog [hidden], #cloud-comparison [hidden] { display: none !important; }
+#cloud-keep-local, #cloud-stage { border-color: #af905f; background: #55412a; font-weight: 650; }
