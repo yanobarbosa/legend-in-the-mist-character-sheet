@@ -13,6 +13,30 @@ service cloud.firestore {
     function memberPath(id, uid) {
       return /databases/$(database)/documents/campaigns/$(id)/members/$(uid);
     }
+    function sessionPath(id, session) {
+      return /databases/$(database)/documents/campaigns/$(id)/sessions/$(session);
+    }
+    function participant(id) {
+      return signedIn() && (narrator(id) || member(id));
+    }
+    function openSession(id, session) {
+      return exists(sessionPath(id, session)) && get(sessionPath(id, session)).data.closed == false;
+    }
+    function detailText(value, max) {
+      return value is string && value.size() <= max;
+    }
+    function validSession(data) {
+      return data.keys().hasOnly(['title', 'scene', 'stakes', 'phase', 'spotlight', 'closed', 'revision', 'updated']) &&
+        validName(data.title) && detailText(data.scene, 5000) && detailText(data.stakes, 2000) &&
+        data.phase in ['estabelecer', 'acao', 'consequencias'] && detailText(data.spotlight, 100) &&
+        data.closed is bool && data.revision is int && data.updated == request.time;
+    }
+    function validReveal(data) {
+      return data.keys().hasOnly(['name', 'text', 'kind', 'created']) &&
+        validName(data.name) && detailText(data.text, 5000) &&
+        data.kind in ['cena', 'desafio', 'rotulo', 'condicao', 'ameaca', 'pista', 'anotacao', 'comitiva'] &&
+        data.created == request.time;
+    }
     function characterPath(id) {
       return /databases/$(database)/documents/characters/$(id);
     }
@@ -75,7 +99,7 @@ service cloud.firestore {
           request.resource.data.name == getAfter(campaignPath(id)).data.name &&
           request.resource.data.role == campaignRole(id, uid) &&
           (request.resource.data.role == 'narrator' || existsAfter(memberPath(id, uid)));
-        allow delete: if isUser(uid) && campaignRole(id, uid) == 'player' &&
+        allow delete: if (isUser(uid) || narrator(id)) && campaignRole(id, uid) == 'player' &&
           !existsAfter(memberPath(id, uid));
       }
     }
@@ -91,7 +115,14 @@ service cloud.firestore {
         validLinkage(request.resource.data, id) &&
         (resource.data.campaign == '' || resource.data.campaign == request.resource.data.campaign ||
          !existsAfter(memberPath(resource.data.campaign, resource.data.owner)));
-      allow delete: if isUser(resource.data.owner) && resource.data.campaign == '';
+      allow update: if resource.data.campaign != '' && narrator(resource.data.campaign) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['campaign']) &&
+        request.resource.data.campaign == '' &&
+        !existsAfter(memberPath(resource.data.campaign, resource.data.owner)) &&
+        !existsAfter(profileCampaignPath(resource.data.owner, resource.data.campaign));
+      allow delete: if isUser(resource.data.owner) &&
+        (resource.data.campaign == '' || !existsAfter(memberPath(resource.data.campaign, resource.data.owner))) &&
+        (resource.data.token == '' || !existsAfter(/databases/$(database)/documents/shares/$(resource.data.token)));
     }
 
     match /owners/{uid}/aggressors/{id} {
@@ -117,7 +148,7 @@ service cloud.firestore {
         source().name == resource.data.name && source().sheet == resource.data.sheet;
       allow create: if isToken(token) && validShare(request.resource.data);
       allow update: if isUser(resource.data.owner) && validShare(request.resource.data);
-      allow delete: if isUser(resource.data.owner);
+      allow delete: if (signedIn() && resource == null) || isUser(resource.data.owner);
     }
 
     match /campaigns/{id} {
@@ -140,9 +171,100 @@ service cloud.firestore {
         allow get: if isUser(uid) || narrator(id);
         allow list: if narrator(id);
         allow create: if isUser(uid) && validJoin(request.resource.data);
-        allow delete: if isUser(uid) &&
-          getAfter(characterPath(resource.data.character)).data.campaign != id &&
+        allow delete: if (isUser(uid) || narrator(id)) &&
+          (!existsAfter(characterPath(resource.data.character)) ||
+           getAfter(characterPath(resource.data.character)).data.campaign != id) &&
           (campaignRole(id, uid) == 'narrator' || !existsAfter(profileCampaignPath(uid, id)));
+      }
+
+      match /sessions/{session} {
+        allow get, list: if participant(id);
+        allow create: if narrator(id) && isToken(session) && validSession(request.resource.data) &&
+          !request.resource.data.closed && request.resource.data.revision == 0;
+        allow update: if narrator(id) && validSession(request.resource.data) &&
+          request.resource.data.revision == resource.data.revision + 1 &&
+          (!resource.data.closed || request.resource.data.closed);
+
+        match /private/state {
+          function validState(data) {
+            return data.keys().hasOnly(['scene', 'revision', 'operation', 'updated']) &&
+              detailText(data.scene, 900000) && data.revision is int &&
+              isToken(data.operation) && data.updated == request.time && openSession(id, session);
+          }
+          allow get: if narrator(id);
+          allow create: if narrator(id) && validState(request.resource.data) && request.resource.data.revision == 1;
+          allow update: if narrator(id) && validState(request.resource.data) &&
+            request.resource.data.revision == resource.data.revision + 1 &&
+            request.resource.data.operation != resource.data.operation;
+        }
+
+        match /reveals/{detail} {
+          allow read: if participant(id) && exists(sessionPath(id, session));
+          allow create: if narrator(id) && openSession(id, session) && validReveal(request.resource.data);
+          allow delete: if narrator(id) && openSession(id, session);
+        }
+
+        match /audiences/{uid}/details/{detail} {
+          allow read: if (narrator(id) || (isUser(uid) && member(id))) && exists(sessionPath(id, session));
+          allow create: if narrator(id) && openSession(id, session) &&
+            exists(memberPath(id, uid)) && validReveal(request.resource.data);
+          allow delete: if narrator(id) && openSession(id, session);
+        }
+
+        match /declarations/{operation} {
+          function validRoll(roll) {
+            return roll.keys().hasOnly(['first', 'second', 'power', 'total', 'source']) &&
+              roll.first is int && roll.first >= 1 && roll.first <= 6 &&
+              roll.second is int && roll.second >= 1 && roll.second <= 6 &&
+              roll.power is int && roll.power >= -500 && roll.power <= 500 &&
+              roll.total == roll.first + roll.second + roll.power &&
+              roll.source in ['digital', 'dados físicos'];
+          }
+          function validDeclaration(data) {
+            return data.keys().hasOnly(['author', 'hero', 'text', 'objective', 'resolution', 'created', 'status', 'roll', 'effects']) &&
+              isUser(data.author) && member(id) && data.hero == get(memberPath(id, data.author)).data.character &&
+              detailText(data.text, 2000) && data.text.size() > 0 && detailText(data.objective, 500) &&
+              data.resolution in ['simples', 'rapida', 'detalhada', 'reacao'] &&
+              (!('roll' in data) || (data.resolution != 'simples' && validRoll(data.roll))) &&
+              (!('effects' in data) || detailText(data.effects, 6000)) &&
+              data.status == 'pendente' && data.created == request.time;
+          }
+          allow get: if (narrator(id) || (member(id) && (resource == null || isUser(resource.data.author)))) &&
+            exists(sessionPath(id, session));
+          allow list: if (narrator(id) || (member(id) && isUser(resource.data.author))) &&
+            exists(sessionPath(id, session));
+          allow create: if openSession(id, session) && isToken(operation) && validDeclaration(request.resource.data);
+          allow update: if narrator(id) && openSession(id, session) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) &&
+            resource.data.status == 'pendente' && request.resource.data.status in ['aceita', 'recusada'];
+        }
+
+        match /reviews/{uid} {
+          function validReview(data) {
+            return data.keys().hasOnly(['hero', 'patch', 'revision', 'updated']) &&
+              exists(memberPath(id, uid)) && data.hero == get(memberPath(id, uid)).data.character &&
+              detailText(data.patch, 700000) && data.revision is int && data.updated == request.time;
+          }
+          allow get: if narrator(id) || (isUser(uid) && member(id));
+          allow create: if narrator(id) && exists(sessionPath(id, session)) &&
+            validReview(request.resource.data) && request.resource.data.revision == 1;
+          allow update: if narrator(id) && exists(sessionPath(id, session)) &&
+            validReview(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+        }
+      }
+
+      match /party/fellowship {
+        function validFellowship(data) {
+          return data.keys().hasOnly(['name', 'description', 'members', 'resources', 'theme', 'mission',
+            'power', 'weakness', 'revision', 'updated']) && validName(data.name) &&
+            detailText(data.description, 5000) && detailText(data.members, 2000) && detailText(data.resources, 2000) &&
+            detailText(data.theme, 150) && detailText(data.mission, 1000) && detailText(data.power, 3000) &&
+            detailText(data.weakness, 3000) && data.revision is int && data.updated == request.time;
+        }
+        allow get: if participant(id);
+        allow create: if narrator(id) && validFellowship(request.resource.data) && request.resource.data.revision == 1;
+        allow update: if narrator(id) && validFellowship(request.resource.data) &&
+          request.resource.data.revision == resource.data.revision + 1;
       }
     }
 

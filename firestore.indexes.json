@@ -9,6 +9,14 @@
       ]
     },
     {
+      "collectionGroup": "declarations",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "author", "order": "ASCENDING" },
+        { "fieldPath": "created", "order": "DESCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "characters",
       "queryScope": "COLLECTION",
       "fields": [
@@ -20,6 +28,7 @@
   "fieldOverrides": [
     { "collectionGroup": "characters", "fieldPath": "sheet", "indexes": [] },
     { "collectionGroup": "aggressors", "fieldPath": "sheet", "indexes": [] },
-    { "collectionGroup": "shares", "fieldPath": "sheet", "indexes": [] }
+    { "collectionGroup": "shares", "fieldPath": "sheet", "indexes": [] },
+    { "collectionGroup": "private", "fieldPath": "scene", "indexes": [] }
   ]
 }

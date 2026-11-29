@@ -296,6 +296,27 @@
     return scene;
   }
 
+  function forkScene(scene, name = scene.name) {
+    const next = structuredClone(scene);
+    const previousId = next.id;
+    next.id = id();
+    next.name = name;
+    delete next.revision;
+    delete next.savedAt;
+    delete next.campaignScope;
+    for (const tag of next.tags) {
+      if (tag.ownerId === previousId) tag.ownerId = next.id;
+      tag.sceneId = next.id;
+    }
+    for (const element of next.elements) if (element.parentId === previousId) element.parentId = next.id;
+    for (const threat of next.narrative?.threats || []) {
+      if (threat.sourceId === previousId) threat.sourceId = next.id;
+      threat.targets = list(threat.targets).map(target => target === previousId ? next.id : target);
+      for (const effect of list(threat.effects)) if (effect.owner === previousId) effect.owner = next.id;
+    }
+    return next;
+  }
+
   function addHero(scene, data, name, libraryKey = '') {
     const source = validId(data.story?.ownerId) ? data.story.ownerId : '';
     const existing = scene.elements.find(element =>
@@ -475,7 +496,7 @@
 
   globalThis.mistRules = Object.freeze({
     id, validId, types, tiers, validTier, marks, tier, apply, reduce, condition, storyTag,
-    active, readBackpack, writeBackpack, owner, ownedTags, transfer, useTag, newScene, importScene,
+    active, readBackpack, writeBackpack, owner, ownedTags, transfer, useTag, newScene, importScene, forkScene,
     addHero, addCampaignHero, heroSheet, addChallenge, challengeSheet, initialChallenge,
     themeTitle, themeConditions, createStoryTheme, transferTheme, retireTheme, themesFor, heroStoryGraph, replaceHeroStory, heroOwnsTag,
   });

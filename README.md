@@ -30,11 +30,15 @@ Abra **Mesa de Jogo** para criar uma cena e adicionar Heróis e Desafios da bibl
 
 Em **Campanhas e personagens**, o narrador encontra **Abrir Mesa** em cada campanha que narra. Use **Adicionar Heróis da campanha** para vincular participantes à cena. **Ver ficha do jogador** consulta a versão publicada em modo de leitura. O narrador acompanha as Condições e os Rótulos da sessão na própria Mesa.
 
-As cenas de campanha são guardadas neste dispositivo, por campanha e conta do narrador. O JSON da cena inclui os vínculos aos personagens. Para recuperar esses vínculos, importe o arquivo pela Mesa da mesma campanha. A consulta às fichas publicadas exige conexão e acesso à campanha.
+Em **Abrir Mesa**, as cenas de campanha são guardadas neste dispositivo, por campanha e conta da Narradora. O JSON da cena inclui vínculos aos personagens. Importe esse arquivo pela Mesa da campanha correspondente. A consulta às fichas publicadas exige conexão e acesso à campanha.
 
-Use **Ações do rótulo** para editar, transferir, expirar ou expandir um rótulo para um Tema de História. O tema também pode ser aberto pela Mochila. Comece uma ação e indique o Herói para registrar quais rótulos ajudam, prejudicam ou são queimados. O contador registra somente o Poder proveniente dos Rótulos de História selecionados. A rolagem e a decisão narrativa continuam na mesa.
+Use **Ações do rótulo** para editar, transferir, expirar ou expandir um rótulo para um Tema de História. O tema também pode ser aberto pela Mochila. O contador rápido registra o Poder dos Rótulos de História invocados. O **Assistente de ações** calcula Poder com rótulos, Condições e Virtude, aceita dados físicos e digitais e apresenta os Efeitos para confirmação. A Narradora conduz as fases e o holofote em **Condução da cena** e controla o desfecho das Ameaças, inclusive as que oferecem Reação.
 
-A cena salva automaticamente no dispositivo. **Exportar cena** gera um JSON com os elementos e seus vínculos. **Importar cena** permite manter uma cópia quando o identificador já existe. Para levar também o estado de um Herói à biblioteca, use **Exportar ficha da cena** no módulo do Herói e importe o JSON no editor. Use **Imprimir / PDF** para escolher os módulos da cena, imprimir Cartões de Condições e alternar entre o estado atual e o perfil inicial de um Desafio.
+Na Mesa local, a cena salva automaticamente no dispositivo. **Exportar cena** gera um JSON com os elementos e seus vínculos. **Importar cena** permite manter uma cópia quando o identificador já existe. Para levar o estado de um Herói local à Biblioteca, use **Exportar ficha da cena** e importe o JSON no editor. **Imprimir / PDF** inclui módulos escolhidos e Cartões de Condições e alterna entre o estado atual e o perfil inicial de um Desafio.
+
+**Histórico** registra as operações do assistente e aceita anotações. Gere um resumo editável ou reverta um Efeito quando os registros afetados ainda correspondem à revisão aplicada. **Preparação de aventuras** guarda modelos no dispositivo, aceita agrupamento por aventura e capítulo e permite abrir uma instância da cena sem alterar o modelo.
+
+**Comitiva** guarda seu Tema e os recursos comuns para reutilização por campanha ou grupo local. Pela Mesa compartilhada, a Narradora pode publicar essa ficha para os integrantes. **Acampamento e Estadia** registram as atividades e recuperações escolhidas. No editor de Herói, **Desenvolvimento do Herói** auxilia nas Melhorias, nos Progressos e na transformação de Temas, preservando a edição manual da carta.
 
 Na própria ficha de Herói, **Rótulos da mochila** abre a edição dos detalhes. Rótulos legados com propriedade ambígua ficam em **Propriedade a classificar** até serem atribuídos.
 
@@ -46,6 +50,12 @@ Preencha **Cena, encontro ou aventura** para localizar fichas da mesma sessão n
 
 A importação abre automaticamente os JSONs anteriores de Agressores como Desafios no esquema v2. Salve a ficha para gravar o formato novo na biblioteca. Os campos de estado de jogo anteriores são mantidos.
 
+## Biblioteca de ilustrações
+
+Abra **Biblioteca → Biblioteca de ilustrações** para importar, pesquisar e consultar miniaturas, dimensões e fichas locais relacionadas. Nos controles de arte de um Herói, Desafio ou Tema de História, use **Usar ilustração da biblioteca** para reaproveitar uma imagem.
+
+O armazenamento local usa Blobs e deduplica os arquivos pelo conteúdo. Fichas, rascunhos da conta e cenas usam referências internas quando gravados. A exportação JSON inclui os bytes das ilustrações incorporadas e os ajustes de composição. Links de imagem continuam dependendo da origem. Para publicar, o app recompõe o JSON com a arte e continua sujeito ao limite de 900 KB do app para fichas da conta.
+
 ## Sincronização de fichas
 
 Abra **Biblioteca** para ver as fichas do tipo selecionado e filtrar por dispositivo ou conta. As pendências aparecem junto da ficha correspondente. Um **Rascunho local** é recuperável neste dispositivo. Use **Salvar no dispositivo** para incluí-lo na biblioteca ou atualizar uma ficha local que tenha **Alterações por salvar**.
@@ -53,6 +63,8 @@ Abra **Biblioteca** para ver as fichas do tipo selecionado e filtrar por disposi
 Use **Enviar à nuvem** em uma ficha salva no dispositivo para criar a versão da conta. O primeiro envio pede uma confirmação. Depois, **Abrir versão da conta** recupera a ficha da conta a partir da cópia local. A biblioteca conserva a cópia deste dispositivo.
 
 Ao editar uma ficha da conta, o app guarda as mudanças como **Sincronização pendente**. Use **Revisar e sincronizar** para comparar os campos que mudaram. **Enviar minhas alterações** publica a versão deste dispositivo. **Usar versão da nuvem** restaura a versão publicada após confirmação. Se a versão remota mudar durante a revisão, o app atualiza a comparação.
+
+Para remover uma ficha publicada, abra **Biblioteca** e use **Excluir da nuvem** na ficha da sua conta. A exclusão revoga o link compartilhado e retira o personagem da campanha, se houver vínculo. As cópias e os rascunhos deste dispositivo continuam disponíveis. Você pode exportar o rascunho em JSON para reaproveitá-lo.
 
 O narrador, os jogadores e os visitantes com link veem a última versão publicada que têm permissão para ler. Cada Desafio sincronizado é visível apenas para seu dono. Comparar e confirmar uma sincronização exige conexão.
 
@@ -71,12 +83,20 @@ Cada jogador vincula um Herói por campanha e cada Herói pode participar de uma
 
 Sincronizar a mudança de **Qualquer pessoa com o link** para outro modo revoga o link. Para salvar na nuvem, o nome da ficha deve ter até 100 caracteres e os dados, incluindo imagens incorporadas, devem ocupar até 900 KB.
 
+## Sessões compartilhadas
+
+Em **Campanhas e personagens → Sessões compartilhadas**, a Narradora cria e encerra sessões, abre a Mesa da sessão e publica somente as informações escolhidas. Cada revelação pode ser para toda a campanha ou para um jogador específico. Os jogadores podem consultar a própria ficha, declarar ações e propor rolagens e gastos. Rolagens digitais são geradas no cliente, com a origem do resultado registrada.
+
+Na Mesa compartilhada, **Enviar revisão ao jogador** disponibiliza para o proprietário uma proposta com Condições, rótulos independentes e mudanças de desenvolvimento. A revisão entra no fluxo normal de comparação da ficha. Publicar a ficha continua sendo uma ação do proprietário.
+
+O estado privado da Narradora, as revelações e as declarações têm documentos e permissões próprios. Cenas compartilhadas usam revisões no Firestore e conservam uma cópia pendente no dispositivo se o envio falhar. Em conflito, exporte a revisão que deseja guardar ou use **Carregar versão compartilhada** para voltar à versão confirmada.
+
 ## Arquivos
 
 - `Editor_Legend_in_the_Mist_Unificado.html` é a entrada do projeto. Os dois editores e seus recursos visuais embutidos são carregados em iframes. Mantenha a pasta `web/` junto do HTML para uso local.
 - `scripts/build.mjs` gera `dist/index.html` a partir do original, acrescentando apenas a configuração externa da PWA. Os documentos embutidos são copiados integralmente.
 - `web/` contém o manifesto, o ícone de instalação e o service worker. O cache versionado guarda o app para reabertura offline depois do primeiro acesso. Imagens vinculadas por URL externa dependem da disponibilidade da origem.
-- `firebase.json` configura Hosting, login por e-mail e Firestore. `firestore.rules` aplica as permissões das fichas e campanhas, inclusive a restrição de escrita ao dono.
+- `firebase.json` configura Hosting, login por e-mail e Firestore. `firestore.rules` aplica as permissões das fichas, campanhas e sessões. `firestore.indexes.json` inclui o índice de consultas de declarações por jogador.
 
 ## Rodar localmente
 
@@ -91,7 +111,14 @@ Abra [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
 Com os emuladores ativos, rode `node scripts/check-rules.mjs` para verificar as permissões usando quatro contas fictícias.
 
-Rode `node --test scripts/mist-rules.test.mjs desktop/google-signin.test.cjs` para verificar as regras da Mesa e o login local do desktop. Depois do build, `node scripts/check-table.mjs` testa os fluxos da Mesa no Chromium com um perfil temporário. A variável `MIST_PREVIEWS` aponta para uma pasta existente onde o teste grava as prévias.
+Rode `node --test scripts/mist-rules.test.mjs scripts/mist-play.test.mjs desktop/google-signin.test.cjs` para teste de regras da Mesa, desenvolvimento e login do desktop. Depois do build, `node scripts/check-table.mjs` testa os fluxos da Mesa no Chromium com um perfil temporário. A variável `MIST_PREVIEWS` aponta para uma pasta existente onde o teste grava as prévias.
+
+Para testar sessões com dois navegadores isolados, use apenas o projeto de demonstração emulado.
+
+```bash
+MIST_CHECK_SESSIONS=1 firebase emulators:exec --only auth,firestore,hosting \
+  --project demo-legend-in-the-mist 'node scripts/check-table.mjs http://127.0.0.1:5000/'
+```
 
 ## Publicar
 
@@ -118,9 +145,9 @@ O aplicativo desktop abre em janela própria e usa o mesmo editor, layout e flux
 
 Os instaladores de 64 bits são gerados em `desktop/release/`.
 
-- **Windows:** abra `Legend-in-the-Mist-Setup-1.2.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
-- **Arch e CachyOS:** instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.2.0-x86_64.pkg.tar.zst`.
-- **Debian e Ubuntu:** instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.2.0-amd64.deb`.
+- **Windows:** abra `Legend-in-the-Mist-Setup-1.3.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
+- **Arch e CachyOS:** instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.3.0-x86_64.pkg.tar.zst`.
+- **Debian e Ubuntu:** instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.3.0-amd64.deb`.
 
 O atalho **Ctrl+Shift+O** também abre o link copiado no desktop. Pressione **Alt** para exibir o menu nativo no Linux ou no Windows.
 

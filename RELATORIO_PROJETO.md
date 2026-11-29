@@ -1,22 +1,60 @@
 # Estado do projeto Legend in the Mist
 
-Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata o código disponível em **28 de novembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com biblioteca, campanhas e uma Mesa de Jogo. Navegador e desktop usam a mesma interface e as mesmas regras de dados. A maior parte da edição funciona localmente. O Firebase cuida da conta, das fichas publicadas e dos vínculos de campanha.
+Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata o código disponível em **29 de novembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
 
 ## Builds e publicações
 
 | Onde | Estado verificado |
 | --- | --- |
-| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Corresponde ao build local verificado. Inclui a Biblioteca unificada, a Mesa geral e por campanha e as Cartas de Tema de História. É um canal temporário. |
-| [Produção no Firebase](https://legend-mist-fichas.web.app/) | Serve o build validado com a Biblioteca unificada, a Mesa geral e por campanha e as Cartas de Tema de História. As regras e os índices do Firestore também foram publicados. |
-| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | A branch padrão é `main`. Os instaladores desktop são distribuídos pela seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases). |
+| [Produção no Firebase](https://legend-mist-fichas.web.app/) | A versão **1.3.0** reúne os recursos de consolidação descritos abaixo. O Hosting serve os mesmos 31 arquivos do build conferido. O Firestore tem as regras publicadas e o índice de declarações de sessão pronto. |
+| Build local com Firebase emulado | O projeto fictício `demo-legend-in-the-mist` contém a mesma configuração de regras e serve aos testes com contas isoladas. |
+| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Canal temporário com o build anterior de ilustrações conferido no Electron para Linux. |
+| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | O código desta entrega é versionado pela tag `v1.3.0` a partir de `main`. A seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases) é o destino dos instaladores desktop. |
 
-O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. O código e os pacotes desktop locais estão na versão `1.2.0`. Os instaladores x64 gerados ficam em `desktop/release/`.
+O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. O código e os pacotes desktop desta entrega usam a versão `1.3.0`. Os instaladores x64 gerados ficam em `desktop/release/`.
 
-- Windows usa `Legend-in-the-Mist-Setup-1.2.0-x64.exe`. O instalador local foi gerado sem assinatura digital.
-- Arch e CachyOS usam `legend-in-the-mist-1.2.0-x86_64.pkg.tar.zst`.
-- Debian e Ubuntu usam `legend-in-the-mist-1.2.0-amd64.deb`.
+- Windows usa `Legend-in-the-Mist-Setup-1.3.0-x64.exe`, distribuído sem assinatura digital.
+- Arch e CachyOS usam `legend-in-the-mist-1.3.0-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
+- Debian e Ubuntu usam `legend-in-the-mist-1.3.0-amd64.deb`.
 
 No celular, o aplicativo é uma PWA instalável pelo navegador. O manifesto e o ícone também servem à instalação web no desktop. O repositório atual não tem um alvo de build de APK, iOS nativo ou instalador Electron para macOS.
+
+## Consolidação de gerenciamento e condução
+
+| Etapa | Entregas na versão 1.3.0 | Limitações e trabalho restante |
+| --- | --- | --- |
+| 1. Ilustrações | Biblioteca com miniatura, nome, dimensões, bytes e vínculos de uso; reaproveitamento em Heróis, Desafios e Temas de História; deduplicação por SHA-256. | Recursos incorporados continuam no JSON publicado, com limite de 900 KB por ficha. Endereços externos dependem da origem. |
+| 2. Sessões | Sessões por campanha, permissões no Firestore, revisões transacionais, arquivo temporário da cena no dispositivo, revogação por saída ou remoção do jogador e comparação de propostas na ficha pessoal. | A cena privada compartilha um documento de até 900 KB. A revisão cobre Condições, rótulos independentes e alterações de desenvolvimento. Projetar todas as transferências de Temas de História de uma campanha exige um passo adicional. |
+| 3. Narradora e jogadores | Áreas Heróis, Cena e Desafios, ganchos narrativos, filtro por papel, informações reveladas e vista do jogador com ficha, propostas e estado enviado para revisão. | A densidade e a largura dos painéis seguem o layout responsivo. A Narradora seleciona manualmente o conteúdo que os jogadores recebem. |
+| 4. Ameaças | Fases do ciclo narrativo, holofote livre, Ameaças improvisadas ou provenientes de uma carta, alvos, prévia de Efeitos, resolução e Reação opcional. | O anúncio público exige a revelação explícita. |
+| 5. Ações | Cálculo compartilhado de Poder, quatro modalidades, seleção de rótulos e Condições, Virtudes, dados digitais e físicos, dupla de uns e de seis. | As propostas do jogador não alteram o estado da Narradora antes de revisão. Forçar a Sorte e as exceções específicas de Progressos ou Quintessências permanecem manuais. |
+| 6. Efeitos e Reações | Orçamento separado do total da rolagem, validação e confirmação de gastos, aplicação/redução de Condições, aviso de Limite associado e redução de Efeitos iminentes. | A Narradora associa a Condição ao Limite aplicável e define o desfecho. |
+| 7. Desenvolvimento | Assistente opcional, Melhoria e Progresso pendente, opções de Progresso, Temas nascentes, evolução, substituição, Promessa e Realizações. | Progressos Especiais são cadastrados manualmente. Expansão por substituição de outro Tema e renovação de Progressos Especiais ainda exigem edição manual e validação. |
+| 8. Comitiva e descanso | Tema da Comitiva reutilizável por campanha ou grupo local, publicação escolhida pela Narradora, poder de uso único, Fraquezas, recuperação do grupo, atividades de Acampamento e Estadia. | A Estadia concede Progresso ao Refletir. As demais regras específicas de Estadia continuam manuais. |
+| 9. Histórico | Linha do tempo da cena, filtros por texto e tipo, anotações, revelação explícita por evento, resumo editável em JSON e impressão e reversão condicionada aos registros atuais para Efeitos compatíveis. | A cobertura do histórico se concentra nas operações dos novos assistentes. Declarações compartilhadas têm lista própria. |
+| 10. Preparação | Modelos locais por aventura e capítulo, campos narrativos e segredos, importação e exportação em pacote JSON, criação de instâncias e impressão pública da introdução e do que está em jogo. | A biblioteca de preparação fica no dispositivo da Narradora. A impressão dessa biblioteca cobre a introdução por cena. |
+
+### Migração, permissões e infraestrutura
+
+- **Ilustrações.** Ao salvar, as imagens PNG, JPEG, WebP e GIF incorporadas são convertidas em referências do IndexedDB. Abrir e exportar recompõe o JSON portável. Registros antigos continuam legíveis e são convertidos ao serem gravados. A migração é idempotente e mantém as configurações das camadas. Os Blobs gravados são preservados mesmo se deixarem de aparecer em uma ficha.
+- **Mesa.** O formato de cena existente continua na versão 1. A extensão `narrative` guarda fase, holofote, Ameaças, histórico e dados complementares. Cenas preparadas possuem identificador novo ao serem iniciadas. Fichas de Herói mantêm a composição e recebem uma extensão opcional `development`.
+- **Sessões.** Metadados, cena privada, revelações públicas, revelações por destinatário, declarações e revisões de ficha têm documentos separados. As regras verificam campanha, papel e propriedade. A Narradora pode propor uma alteração ao estado permanente, e somente o dono pode publicar sua ficha.
+- **Custos.** A solução usa Authentication, Firestore e Hosting existentes. O Cloud Storage exige faturamento Blaze e ficou fora deste build. As sessões acrescentam leituras e gravações de Firestore, inclusive pelas assinaturas de atualização. [Requisitos do Cloud Storage](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024)
+
+### Arquivos desta entrega
+
+| Módulos | Responsabilidade |
+| --- | --- |
+| `mist-assets.js`, `mist-assets-ui.js`, `sheet-drafts.js`, `mist-controls.js` e o HTML unificado | Recursos binários, seletor de imagens, conversão de registros locais e integração nos editores. |
+| `mist-session-store.js`, `mist-sessions-ui.js`, `mist-review.js`, `campaigns.js`, `campaign-store.js`, `firestore.rules` e `firestore.indexes.json` | Sessões, concorrência e retomada, participantes, revelações, declarações e propostas para o proprietário. |
+| `mist-table.js`, `mist-play.js`, `mist-play-ui.js`, `mist-rules.js`, `mist-growth.js`, `mist-growth-ui.js` | Integração com a Mesa, cálculo, rolagens, Efeitos, ameaças e desenvolvimento. |
+| `mist-expedition.js`, `mist-preparation.js` e `mist-campaign-tools.js` | Acampamentos e Estadias, Comitiva e preparação de aventuras. |
+| `mist-table.css`, `campaigns.css`, `web/sw.js` e `scripts/build.mjs` | Estilos, compartilhamento entre plataformas e novo conjunto de arquivos no cache offline. |
+| `scripts/check-rules.mjs`, `scripts/check-table.mjs`, `scripts/check-sessions.mjs` e `scripts/mist-play.test.mjs` | Testes de permissões, dois clientes, cenários mecânicos e regressão visual. |
+
+### Referências das regras
+
+O resumo oficial e as matérias da editora confirmam as mecânicas básicas de rótulos, Condições, Ações, Reações, desenvolvimento e Acampamento. A especificação desta entrega define os detalhes implementados. As páginas integrais das regras de Estadia, expansão de Tema, Forçar a Sorte e os catálogos de Progressos Especiais e Quintessências ainda precisam de validação antes de automatizar exceções. [Resumo oficial](https://cdn.shopify.com/s/files/1/2508/6356/files/Legend_in_the_Mist_RPG_-_How_to_Play_in_a_Nutshell.pdf?v=1753234735) · [Desenvolvimento](https://sonofoak.com/en-gb/blogs/news/how-to-play-legend-in-the-mist-episode-7-character-advancement) · [Acampamento](https://sonofoak.com/blogs/news/how-to-play-legend-in-the-mist-episode-8-camping)
 
 ## Editores e modos de uso
 
@@ -49,7 +87,7 @@ Transferir a carta inteira preserva seu título, os rótulos, a arte, as Condiç
 
 O mesmo modelo de Rótulo de História serve à Mochila, à Mesa e aos demais proprietários da cena. Os registros podem guardar origem, descrição, expiração, uso único, natureza prejudicial, estado e vínculo com um tema. Eles podem ser agrupados, arrastados ou transferidos mantendo o identificador. A Mesa conserva registros riscados ou expirados em histórico visual quando aplicável.
 
-A ação na Mesa conta os rótulos escolhidos. A invocação útil vale **+1**, a prejudicial vale **−1** e a queima válida vale **+3**. A relevância é decidida por quem joga. Um rótulo de uso único é consumido na invocação e fica fora da opção de queima. Consumíveis aceitam uso parcial. A queima fica limitada a um rótulo pessoal por ação. O app registra o Poder dos rótulos selecionados, e a rolagem e a resolução narrativa acontecem fora dele.
+A invocação útil vale **+1**, a prejudicial vale **−1** e a queima válida vale **+3**. A relevância é decidida por quem joga. Um rótulo de uso único fica fora da opção de queima. O Assistente de ações faz a rolagem, calcula o Poder e pede confirmação antes de aplicar os Efeitos.
 
 Os Cartões de Condições reutilizam a regra dos seis marcadores. A aplicação começa na intensidade recebida e avança até a próxima casa livre se necessário. A redução desloca as marcas para a esquerda. O qualificador efetivo é a marca mais alta. Uma carta de Tema de História pode ter Condições próprias ou consultar o mesmo cartão de um Desafio correspondente na Mesa.
 
@@ -98,9 +136,9 @@ A lista de fichas públicas mostra o autor. O nome é clicável e abre um perfil
 
 A Mesa permite criar, nomear, guardar, recuperar, importar, exportar e imprimir cenas. Uma cena pode conter Heróis, Desafios, aliados, PNJs, objetos, construções, rituais, criaturas, ambientes, Temas de História, Cartões de Controle e anotações. Os módulos podem ser recolhidos, reordenados, arrastados ou removidos da cena. Retirar um módulo da cena preserva o registro da biblioteca.
 
-Na campanha, somente o narrador recebe **Abrir Mesa**. Ele pode adicionar um ou todos os Heróis vinculados, ver a ficha publicada em leitura e manter Condições, rótulos e anotações da sessão. O resumo de cada Herói apresenta os Temas de História publicados com rótulos ativos, características prejudiciais e Condições, com acesso à carta completa.
+Na campanha, **Abrir Mesa** oferece à Narradora a modalidade local. Ela pode adicionar Heróis vinculados, ver a ficha publicada em leitura e manter Condições, rótulos e anotações. **Sessões compartilhadas** acrescenta a sala acessível aos integrantes da campanha. O resumo de cada Herói apresenta as cartas de Tema da ficha e permite consultar a ficha completa.
 
-As cenas ficam em IndexedDB neste dispositivo. Cenas de campanha são organizadas pela campanha e pela conta do narrador. O JSON da cena leva as referências aos Heróis vinculados e o estado da sessão, sem incorporar a ficha privada da conta. Importe uma cena com essas referências pela Mesa da mesma campanha. A consulta à ficha publicada depende de conexão e acesso vigente. Conflitos com um identificador de cena existente podem ser resolvidos importando uma cópia com outro identificador.
+As cenas locais ficam em IndexedDB. Cenas locais de campanha são organizadas pela campanha e pela conta da Narradora. O JSON da cena leva as referências dos Heróis vinculados e o estado de sessão. Nas novas sessões compartilhadas, a projeção privada pode guardar alterações de desenvolvimento do Herói para revisão pelo dono. Importe cenas com vínculos pela Mesa da campanha correspondente.
 
 ## Impressão e PDFs
 
@@ -128,15 +166,19 @@ Os JSONs de Herói preservam campos e marcadores e guardam a extensão `story` v
 
 ## Validação e reprodução
 
-Na revisão de 28 de novembro, passaram o build, `git diff --check`, os **13 testes unitários**, o teste da Mesa no Chromium e o teste de permissões do Firestore em emuladores com contas fictícias. As rodadas de implementação também validaram os fluxos da Narradora, primeiro envio e comparação de versões, troca de arquivos JSON entre Chromium e Electron no Linux e a geração de PDFs selecionáveis no Chromium. Os PDFs de teste foram conferidos no Ghostscript. A prévia de impressão no Electron foi verificada, e o fluxo de gravação pelo diálogo nativo ficou fora da validação automatizada.
+Na consolidação de 29 de novembro, foram executados o build, `git diff --check`, **19 testes unitários**, o teste da Mesa e o teste de sessões compartilhadas no Chromium, além das regras do Firestore no emulador. A campanha fictícia do Arcanuum usa quatro contas isoladas para Narradora, Kael, Soryan e Elenya. O fluxo valida convites, revelação seletiva, reconexão, rolagem física, cena privada e revisão da ficha. Os demais exemplos mecânicos do cenário estão nos testes de regras da Mesa. O teste de ilustrações e a regressão das fichas da primeira etapa passaram também no Electron para Linux, pelo canal de testes. As demais mudanças foram avaliadas no Chromium, inclusive a interface de jogador no viewport de 390 px.
+
+A publicação de 1.3.0 repetiu a validação no Chromium e no Electron empacotado para Linux usando a URL de produção e dados fictícios locais. A conferência dos três instaladores x64 confirmou a versão e os arquivos internos do aplicativo. O pacote do Windows foi inspecionado como arquivo NSIS.
 
 A composição da ficha de Herói foi comparada com o build anterior. Foram conferidas as dimensões e as posições relativas dos painéis. A ficha PDF de Soryan Velmort e o conteúdo integral das páginas do livro citadas na especificação não estavam disponíveis no workspace para comparação direta. A referência de regras usada na implementação inclui o material público da editora. [Recursos da Son of Oak](https://sonofoak.com/pages/legend-in-the-mist) · [Rótulos e Condições](https://sonofoak.com/blogs/news/how-to-play-legend-in-the-mist-episode-3-tags-statuses)
 
 ```bash
 node scripts/build.mjs
-node --test scripts/mist-rules.test.mjs desktop/google-signin.test.cjs
+node --test scripts/mist-rules.test.mjs scripts/mist-play.test.mjs desktop/google-signin.test.cjs
 node scripts/check-table.mjs
 firebase emulators:exec --only auth,firestore --project demo-legend-in-the-mist 'node scripts/check-rules.mjs'
+MIST_CHECK_SESSIONS=1 firebase emulators:exec --only auth,firestore,hosting \
+  --project demo-legend-in-the-mist 'node scripts/check-table.mjs http://127.0.0.1:5000/'
 ```
 
 Para abrir o build com login e Firestore emulados, use `firebase emulators:start --only auth,firestore,hosting --project demo-legend-in-the-mist` e abra `http://127.0.0.1:5000/`. Os emuladores requerem Java e a CLI do Firebase. O teste visual requer Chromium. A variável `MIST_PREVIEWS` pode apontar para uma pasta existente onde o teste grava prévias. Os comandos de empacotamento desktop estão documentados no [README](README.md).
@@ -147,6 +189,6 @@ O projeto Firebase chama-se `legend-mist-fichas`. Para um build de teste, use `f
 
 ## Pontos para continuidade
 
-- A sincronização existente é a publicação manual de fichas. As cenas e suas alterações de sessão permanecem no dispositivo. A Narradora consulta fichas publicadas de outros jogadores em leitura.
+- A publicação de fichas é manual e pertence ao autor. A Mesa local usa o dispositivo e a Mesa compartilhada guarda suas revisões no Firestore. A tabela de consolidação registra os fluxos que ainda precisam de desenvolvimento.
 - O fluxo desktop confirmado usou Electron no Linux. Os artefatos Windows e Linux existem localmente. Android e iOS são atendidos pela PWA.
 - Mudanças na interface devem manter a composição da ficha principal e preservar a leitura de fichas, pendências e cenas antigas. Alterações nas permissões devem ser verificadas nos emuladores antes de publicar Firestore.

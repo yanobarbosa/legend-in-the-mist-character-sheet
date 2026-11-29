@@ -251,3 +251,43 @@
 }
 #hero-story-themes > button:hover { background: #4a3926; }
 .mist-story-theme .mist-story-tag button { overflow-wrap: anywhere; white-space: normal; }
+
+.mist-assets-dialog { width: min(680px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.mist-assets-dialog header, .mist-assets-tools {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+}
+.mist-assets-dialog h2 { margin: 0; }
+.mist-assets-tools { margin-block: 12px; }
+.mist-assets-tools label { display: grid; gap: 4px; }
+.mist-assets-dialog :is(button, input[type=search]), .mist-assets-dialog ::file-selector-button {
+  border: 1px solid #6b5440; border-radius: 5px; padding: 5px 9px;
+  color: #f4e7cd; background: #362d24; font: inherit;
+}
+.mist-assets-dialog input[type=file] { max-width: 100%; }
+.mist-assets-dialog button { cursor: pointer; }
+.mist-assets-dialog [role=status]:empty { display: none; }
+.mist-assets-dialog ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.mist-assets-dialog li {
+  display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 8px; border: 1px solid #604e3c; border-radius: 6px;
+}
+.mist-assets-dialog li img { width: 60px; height: 54px; object-fit: contain; background: #342c22; }
+.mist-assets-dialog li p { margin: 3px 0 0; font-size: .85rem; color: #dac7a8; }
+.mist-assets-dialog li div { overflow-wrap: anywhere; }
+@media (max-width: 440px) {
+  .mist-assets-dialog li { grid-template-columns: 54px minmax(0, 1fr); }
+  .mist-assets-dialog li button { grid-column: 2; justify-self: start; }
+}
+
+.mist-play-select, .mist-play-effects {
+  padding: 8px; border: 1px solid #64503c; border-radius: 5px;
+}
+.mist-play-select label { margin-block: 5px; }
+.mist-play-power { padding: 8px; background: #473723; border-radius: 5px; color: #f2ddb1; }
+.mist-play-history { padding: 0; list-style: none; }
+.mist-play-history li { padding: 8px; border-bottom: 1px solid #64503c; }
+.mist-play-history p { margin-block: 4px; }
+.mist-play-feedback:empty, .mist-form [hidden], .mist-table-section[hidden] { display: none !important; }
+.mist-controls [aria-pressed=true] { background: #5c4529; outline: 1px solid #b38a59; }
+.mist-play-history li > strong { display: block; margin-bottom: 5px; }
+.mist-play-history li > button { margin: 5px 6px 0 0; white-space: nowrap; }

@@ -315,6 +315,15 @@
       artFields.append(field(doc, label, control));
     }
     let keep = source.startsWith('data:') ? source : '';
+    const owner = doc.defaultView.mistAssetOwner || (doc.defaultView === window ? window.mistTable?.assetOwner() : '') || '';
+    artFields.append(button(doc, 'Usar ilustração da biblioteca', async () => {
+      const image = await window.MistAssetLibrary.choose(owner);
+      if (!image) return;
+      keep = image;
+      art.value = '';
+      file.value = '';
+      status.textContent = 'Ilustração selecionada.';
+    }));
     if (source) artFields.append(button(doc, 'Remover ilustração', () => { keep = ''; art.value = ''; file.value = ''; }));
     const submit = node(doc, 'button', 'Salvar tema');
     const status = node(doc, 'p', '', 'mist-story-feedback');
@@ -326,12 +335,7 @@
       submit.disabled = true;
       try {
         const selected = file.files[0];
-        const image = selected ? await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = () => reject(new Error('Não foi possível carregar a ilustração.'));
-          reader.readAsDataURL(selected);
-        }) : art.value.trim() || keep;
+        const image = selected ? await window.MistAssets.importFile(selected, owner) : art.value.trim() || keep;
         if (image && !artUrl(image)) throw new Error('Use uma URL de imagem ou um arquivo PNG, JPEG, WebP ou GIF.');
         save({ name:name.value.trim(), description:description.value.trim(), art:image,
           artSettings:artSettings(Object.fromEntries(Object.entries(geometry).map(([key, control]) =>

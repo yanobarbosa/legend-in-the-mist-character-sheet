@@ -1,5 +1,6 @@
-import { getDraft, listDrafts, listUploads, removeDraft, stageUpload, writeDraft } from './sheet-drafts.js';
+import { getDraft, listDrafts, listUploads, removeDraft, stageUpload, unlinkUpload, writeDraft } from './sheet-drafts.js';
 import { differences } from './sheet-diff.js';
+import { openSessions } from './mist-sessions-ui.js';
 
 const el = id => document.getElementById(id);
 const dialog = el('campaigns-dialog');
@@ -198,6 +199,7 @@ async function loadEditor(record, kind, draft, closeDialog = true) {
     await loaded;
     if (record.owner !== user?.uid) return;
     frame.contentWindow.setPlayMode(false);
+    frame.contentWindow.mistAssetOwner = record.owner;
     frame.contentWindow.sheetSnapshot.restore(data);
     const initial = readSheet(frame, kind);
     await captureDraft();
@@ -292,15 +294,65 @@ function captureDraft(visibility) {
 }
 
 async function openAccountSheet(record, kind = record.kind) {
+  if (record.owner !== user?.uid) throw new Error('Entre na conta da ficha.');
   await captureDraft();
   const draft = await getDraft({ owner: record.owner, kind, id: record.id });
   const current = draft || await store.getSheet(kind, record.id);
-  if (!current) throw new Error('A ficha não está disponível na conta.');
+  if (!current) {
+    await forgetUpload(record, kind);
+    throw new Error('A ficha não está mais disponível na conta.');
+  }
   if (editing?.id === current.id && editing.kind === kind) {
     if (kind !== selectedKind()) el('tab-' + kind).click();
     return;
   }
   await loadEditor(current, kind, draft, false);
+}
+
+async function forgetUpload(record, kind) {
+  const pending = await unlinkUpload({ ...record, kind });
+  if (record.owner !== user?.uid) return;
+  for (const [key, link] of uploads) {
+    if (link.kind === kind && link.id === record.id) uploads.delete(key);
+  }
+  if (editing?.id === record.id && editing.kind === kind) {
+    if (pending) editing.firstUpload = false;
+    else closeEditor();
+  }
+  notifySave();
+}
+
+async function deleteAccountSheet(record, kind) {
+  if (record.owner !== user?.uid) throw new Error('Entre na conta da ficha.');
+  const campaign = record.campaign ? ' O personagem também sairá da campanha.' : '';
+  if (!confirm('Excluir “' + record.name + '” da nuvem?' + campaign +
+      ' As cópias e os rascunhos deste dispositivo serão mantidos.')) return '';
+  await captureDraft();
+  await store.deleteSheet(record, kind);
+  clearLink();
+  let feedback = 'Ficha excluída da nuvem.';
+  try {
+    await forgetUpload(record, kind);
+  } catch {
+    feedback += ' O vínculo com a cópia deste dispositivo será atualizado ao reabri-la.';
+  }
+  if (dialog.open && record.owner === user?.uid) {
+    rosterCampaign = null;
+    el('cloud-roster').hidden = true;
+    await refresh().catch(() => {});
+    if (el('cloud-public').children.length) await showPublic(false).catch(() => {});
+  }
+  return feedback;
+}
+
+function deleteButton(record, kind) {
+  return button('Excluir da nuvem', async () => {
+    const feedback = await deleteAccountSheet(record, kind);
+    if (feedback) {
+      notifyAccount();
+      status(feedback);
+    }
+  });
 }
 
 async function compareDraft(draft) {
@@ -312,9 +364,15 @@ async function compareDraft(draft) {
   }
   const cloud = await store.getSheet(local.kind, local.id);
   if (local.owner !== user?.uid) return;
+  const deleted = !cloud && !local.firstUpload;
+  if (deleted && [...uploads.values()].some(link => link.id === local.id && link.kind === local.kind)) {
+    await forgetUpload(local, local.kind);
+    if (local.owner !== user?.uid) return;
+  }
   reviewed = { local, cloud };
   el('cloud-comparison-title').textContent = local.name || cloud?.name || 'Ficha sem nome';
-  el('cloud-comparison-status').textContent = cloud ? 'Escolha qual versão você quer manter.' :
+  el('cloud-comparison-status').textContent = cloud ? 'Escolha qual versão você quer manter.' : deleted ?
+    'A ficha foi excluída da nuvem. Você pode voltar ao editor para exportar o rascunho em JSON ou descartá-lo.' :
     'A ficha está guardada neste dispositivo e aguarda o primeiro envio à nuvem.';
   const changes = cloud ? differences(cloud, local) : [];
   comparison.querySelector('.cloud-diff-scroll').hidden = !cloud;
@@ -337,8 +395,10 @@ async function compareDraft(draft) {
   });
   el('cloud-comparison-rows').replaceChildren(...rows);
   if (cloud && !rows.length) el('cloud-comparison-status').textContent = 'As versões têm o mesmo conteúdo.';
-  el('cloud-keep-cloud').textContent = cloud ? 'Usar versão da nuvem' : 'Cancelar envio';
-  el('cloud-keep-local').textContent = cloud ? 'Enviar minhas alterações' : 'Enviar à nuvem';
+  el('cloud-keep-cloud').textContent = cloud ? 'Usar versão da nuvem' : deleted ? 'Descartar rascunho' : 'Cancelar envio';
+  const keepLocal = el('cloud-keep-local');
+  keepLocal.textContent = cloud ? 'Enviar minhas alterações' : 'Enviar à nuvem';
+  keepLocal.hidden = deleted;
   if (!comparison.open) comparison.showModal();
 }
 
@@ -346,7 +406,8 @@ async function resolveDraft(keepLocal, review = reviewed) {
   const { local, cloud } = review;
   if (!local || local.owner !== user?.uid) throw new Error('Entre na conta da ficha.');
   await captureDraft();
-  if ((await getDraft(local))?.version !== local.version) {
+  const currentDraft = await getDraft(local);
+  if (currentDraft?.version !== local.version || currentDraft.firstUpload !== local.firstUpload) {
     await compareDraft(local);
     throw new Error('A versão local mudou. Confira a comparação atualizada.');
   }
@@ -355,7 +416,7 @@ async function resolveDraft(keepLocal, review = reviewed) {
     throw new Error('A ficha excede 900 KB. Reduza as imagens antes de sincronizar.');
   }
   if (!keepLocal && !confirm(cloud ? 'Usar a versão da nuvem e descartar as alterações deste dispositivo?' :
-    'Cancelar o primeiro envio e descartar o rascunho da conta?')) return;
+    local.firstUpload ? 'Cancelar o primeiro envio e descartar o rascunho da conta?' : 'Descartar este rascunho deste dispositivo?')) return;
   if (local.owner !== user?.uid) throw new Error('Entre na conta da ficha.');
   let saved;
   try {
@@ -506,7 +567,7 @@ async function narratedRoster(id) {
   return sheets.filter(Boolean);
 }
 
-async function openCampaignTable(id) {
+async function openCampaignTable(id, shared) {
   const owner = user?.uid;
   const current = await store.getCampaign(id);
   const isActive = () => Boolean(owner && owner === user?.uid);
@@ -515,15 +576,15 @@ async function openCampaignTable(id) {
     if (!isActive()) throw new Error('Entre na conta do narrador para acessar esta Mesa.');
   };
   const opened = await window.mistTable.openCampaign({
-    id, owner, name: current.name, isActive,
+    id, owner, name: current.name, isActive, shared,
     async listHeroes() {
       requireAccount();
       const roster = await narratedRoster(id);
       requireAccount();
       return roster.map(({ id, name, sheet }) => {
-        let story;
-        try { story = JSON.parse(sheet).story; } catch {}
-        return { id, name, story };
+        let data;
+        try { data = JSON.parse(sheet); } catch {}
+        return { id, name, data, story: data?.story };
       });
     },
     async viewHero(characterId) {
@@ -533,8 +594,57 @@ async function openCampaignTable(id) {
       if (character?.campaign !== id) throw new Error('Esta ficha não está mais vinculada à campanha.');
       await view(character);
     },
+    async requestHeroReview(characterId, patch) {
+      requireAccount();
+      if (!shared) throw new Error('Abra uma sessão compartilhada para enviar a revisão.');
+      const character = await store.getCharacter(characterId);
+      if (!character || character.campaign !== id) throw new Error('O personagem deixou a campanha.');
+      await store.sessions.offerReview(id, shared.id, character.owner, characterId, patch);
+    },
   });
   if (opened && dialog.open) dialog.close();
+  return opened;
+}
+
+function campaignSessions(target) {
+  const owner = user.uid;
+  return openSessions(target, {
+    user: owner,
+    narrator: target.narrator === owner,
+    api: store.sessions,
+    roster: () => narratedRoster(target.id),
+    readHero: id => store.getCharacter(id),
+    viewHero: id => viewCharacter(id),
+    async reviewHero(offer, close) {
+      const character = await store.getCharacter(offer.hero);
+      if (owner !== user?.uid || character?.owner !== owner || character.campaign !== target.id) {
+        throw new Error('A revisão não está mais disponível para esta conta.');
+      }
+      const pending = { id: character.id, kind: 'herois', owner, name: character.name, visibility: character.visibility };
+      await captureDraft();
+      if (await getDraft(pending)) throw new Error('Sincronize ou guarde o rascunho desta ficha antes de aplicar uma revisão da sessão.');
+      const next = window.MistReview.apply(JSON.parse(character.sheet), JSON.parse(offer.patch));
+      pending.sheet = JSON.stringify(next);
+      if (!await writeDraft(pending, undefined)) throw new Error('Outra janela abriu uma revisão da ficha.');
+      if (owner !== user?.uid) return;
+      close();
+      if (editing?.id === character.id && editing.kind === 'herois') closeEditor();
+      await openAccountSheet(pending);
+      await compareDraft(pending);
+      notifyAccount();
+    },
+    openTable: (id, show) => openCampaignTable(target.id, {
+      ...store.sessions.sceneEditor(target.id, id), show,
+      async reveal(value) {
+        if (owner !== user?.uid) throw new Error('Entre na conta da Narradora.');
+        await store.sessions.reveal(target.id, id, value, '', value.id);
+      },
+      async publishFellowship(values) {
+        if (owner !== user?.uid) throw new Error('Entre na conta da Narradora.');
+        await store.sessions.publishFellowship(target.id, values);
+      },
+    }),
+  });
 }
 
 async function refresh() {
@@ -559,14 +669,16 @@ async function refresh() {
       await refresh();
       status('Personagem desvinculado.');
     }));
+    actions.push(deleteButton(character, 'herois'));
     const campaignName = names.get(character.campaign);
     return row([character.name, visibilityNames[character.visibility], campaignName].filter(Boolean).join(' · '), ...actions);
   }), 'Nenhum personagem salvo na conta.');
-  list('cloud-aggressors', aggressors.map(record => row(record.name, editButton(record, 'agressores'))),
+  list('cloud-aggressors', aggressors.map(record => row(record.name, editButton(record, 'agressores'), deleteButton(record, 'agressores'))),
     'Nenhum agressor salvo na conta.');
   list('cloud-campaigns', targets.map(target => {
     const narrator = target.narrator === session;
     const actions = narrator ? [button('Abrir Mesa', () => openCampaignTable(target.id))] : [];
+    actions.push(button('Sessões compartilhadas', () => campaignSessions(target)));
     actions.push(button('Ver fichas', () => showRoster(target)));
     if (narrator) actions.push(button('Gerar convite', async () => {
       link('convite', await store.createInvite(target));
@@ -592,6 +704,17 @@ async function showRoster(target) {
       .map(item => [item.id, item])).values()];
   }
   const rows = await characterRows(resolved.filter(Boolean));
+  if (target.narrator === user?.uid) {
+    resolved.filter(Boolean).forEach((record, index) => {
+      if (record.owner === user.uid) return;
+      rows[index].querySelector('.cloud-row').append(button('Remover jogador', async () => {
+        if (!confirm('Remover o jogador de “' + record.name + '” da campanha?')) return;
+        await store.removePlayer(target.id, record.owner);
+        await showRoster(target);
+        status('Jogador removido da campanha.');
+      }));
+    });
+  }
   if (rosterCampaign !== target.id) return;
   el('cloud-roster-title').textContent = target.name + ' · Fichas';
   list('cloud-roster-list', rows, 'Nenhuma ficha disponível.');
@@ -918,6 +1041,9 @@ saveForm.addEventListener('submit', async event => {
 
 window.sheetAccount = {
   canSave: () => Boolean(user && store),
+  assetOwner: () => user?.uid || '',
+  artRecords: owner => owner && owner === user?.uid ? listDrafts(owner).then(records =>
+    records.map(record => ({ name: record.name || 'Rascunho da conta', data: JSON.parse(record.sheet) }))) : [],
   openAccount() { el('campaigns-open').click(); },
   hasUploaded(frame) { return uploads.has(uploadKey(frame.id, frame.contentWindow.sheetLibrary?.currentId())); },
   storageState() { return editing && { ...editing, error: editing.error || editing.syncError }; },
@@ -956,13 +1082,23 @@ window.sheetAccount = {
     }
     if (user?.uid !== owner) return [];
     const localById = new Map(pending.map(record => [record.id, record]));
+    const cloudById = new Map(cloud.map(record => [record.id, record]));
     const rows = [...pending, ...cloud.filter(record => !localById.has(record.id))].map(record => {
       const draft = localById.get(record.id);
+      const published = cloudById.get(record.id);
       return {
         name: record.name || 'Ficha sem nome',
-        source: draft ? draft.firstUpload ? 'Envio inicial pendente' : 'Sincronização pendente' : 'Na nuvem',
+        source: !draft ? 'Na nuvem' : draft.firstUpload ? 'Envio inicial pendente' :
+          offline || published ? 'Sincronização pendente' : 'Rascunho · Ficha excluída da nuvem',
         tone: draft ? 'pending' : 'saved',
         open: () => openAccountSheet(record, kind),
+        remove: published?.owner === owner ? async () => {
+          if (busy) return '';
+          busy = true;
+          try { return await deleteAccountSheet(published, kind); }
+          catch (error) { throw new Error(message(error)); }
+          finally { busy = false; }
+        } : undefined,
       };
     });
     return Object.assign(rows, { offline });

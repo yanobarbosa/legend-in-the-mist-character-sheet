@@ -21,9 +21,13 @@ const entry = original.replace('href="./web/favicon.ico"', 'href="./favicon.ico"
   .replace('</body></html>', campaigns.slice(navigationButtonsEnd) + '</body></html>');
 
 const assets = ['manifest.webmanifest', 'favicon.ico', 'register.js', 'campaigns.css', 'campaigns.js',
-  'campaign-store.js', 'sheet-drafts.js', 'sheet-diff.js', 'desktop-signin.html', 'desktop-signin.js',
+  'campaign-store.js', 'mist-session-store.js', 'mist-sessions-ui.js', 'sheet-drafts.js', 'sheet-diff.js',
+  'desktop-signin.html', 'desktop-signin.js',
   'desktop-signin.css', 'icons/icon-192.png', 'icons/icon-512.png',
-  'mist-rules.js', 'mist-controls.js', 'mist-table.css', 'mist-table.js'];
+  'mist-rules.js', 'mist-controls.js', 'mist-growth.js', 'mist-growth-ui.js',
+  'mist-play.js', 'mist-play-ui.js', 'mist-review.js', 'mist-assets.js', 'mist-assets-ui.js',
+  'mist-expedition.js', 'mist-preparation.js', 'mist-campaign-tools.js',
+  'mist-table.css', 'mist-table.js'];
 const hash = createHash('sha256').update(entry).update(worker);
 await mkdir(new URL('icons/', output), { recursive: true });
 

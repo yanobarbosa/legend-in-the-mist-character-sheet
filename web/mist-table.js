@@ -21,6 +21,7 @@
     ? record.campaignScope?.id === scope.id && record.campaignScope.owner === scope.owner
     : !record.campaignScope;
   const lastSceneKey = scope => scope ? 'mist:last-scene:' + scope.owner + ':' + scope.id : 'mist:last-scene';
+  const preparationScope = scope => scope ? scope.owner + ':' + scope.id : 'device';
   const localTitle = { herois: 'Herói', agressores: 'Desafio' };
   const safeArt = value => /^(?:https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(value || '');
   const download = (data, filename) => {
@@ -52,14 +53,16 @@
   }
   async function readScene(id) {
     const storage = await db();
-    return new Promise((resolve, reject) => {
+    const entry = await new Promise((resolve, reject) => {
       const request = storage.transaction('scenes').objectStore('scenes').get(id);
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+    return entry ? window.MistAssets.unpack(entry) : entry;
   }
   async function write(data, expected, scope) {
     const storage = await db();
+    const packed = await window.MistAssets.pack(data);
     return new Promise((resolve, reject) => {
       const tx = storage.transaction('scenes', 'readwrite');
       const store = tx.objectStore('scenes');
@@ -73,7 +76,7 @@
           tx.abort();
           return;
         }
-        const record = { ...data, revision: expected + 1, savedAt: Date.now() };
+        const record = { ...packed, revision: expected + 1, savedAt: Date.now() };
         if (scope) record.campaignScope = { id: scope.id, owner: scope.owner };
         store.put(record);
       };
@@ -110,6 +113,9 @@
   let campaign = null;
   let campaignHeroes = new Map();
   let observedStories = new Map();
+  let storedFellowship = '';
+  let sectionFilter = '';
+  let roleFilter = '';
   const folded = new Map();
 
   function report(message, failure = false) {
@@ -118,6 +124,7 @@
   }
   async function refreshList() {
     const scope = campaign;
+    if (scope?.shared) return;
     const stored = await savedScenes();
     if (scope !== campaign) return;
     records = stored.filter(record => matchesCampaign(record, scope));
@@ -129,19 +136,35 @@
     const number = changeCount;
     const job = saver.then(async () => {
       if (number > lastSaved || !revision) {
-        await write(capture, revision, scope);
-        revision++;
+        if (scope?.shared) {
+          report('Guardando alterações da sessão…');
+          revision = await scope.shared.save(capture, revision);
+        } else {
+          await write(capture, revision, scope);
+          revision++;
+        }
+        if (capture.narrative?.fellowship) {
+          const snapshot = JSON.stringify(capture.narrative.fellowship);
+          if (snapshot !== storedFellowship) {
+            await window.MistPreparation.saveFellowship(preparationScope(scope), capture.narrative.fellowship)
+              .then(() => { storedFellowship = snapshot; })
+              .catch(() => {});
+          }
+        }
         lastSaved = number;
         dirty = number !== changeCount;
-        try { localStorage.setItem(lastSceneKey(scope), capture.id); } catch {}
+        if (!scope?.shared) try { localStorage.setItem(lastSceneKey(scope), capture.id); } catch {}
         if (!records.some(record => record.id === capture.id) || announce) {
           await refreshList().catch(() => {});
           if (table.open) refreshHeader();
         }
       }
-      if (announce) report('Cena salva neste dispositivo.');
+      if (scope?.shared) report('Cena sincronizada.');
+      else if (announce) report('Cena salva neste dispositivo.');
     });
-    saver = job.catch(error => report(error.message || 'Falha ao salvar. Exporte a cena antes de fechar.', true));
+    saver = job.catch(error => report(scope?.shared && (!navigator.onLine || error.code === 'unavailable') ?
+      'Sem conexão com a sessão. As alterações estão pendentes neste dispositivo.' :
+      error.message || 'Falha ao salvar. Exporte a cena antes de fechar.', true));
     return job;
   }
   function changed(draw = true) {
@@ -156,6 +179,9 @@
     event.preventDefault();
     event.returnValue = true;
   });
+  window.addEventListener('online', () => {
+    if (table.open && campaign?.shared && dirty) save().catch(() => {});
+  });
 
   async function switchScene(next, saved = 0, scope = campaign, nextRecords = records, version = openingVersion) {
     let pending;
@@ -163,6 +189,10 @@
       pending = saver;
       await pending;
     } while (pending !== saver);
+    if (!next.narrative?.fellowship) {
+      const fellow = await window.MistPreparation.fellowship(preparationScope(scope)).catch(() => null);
+      if (fellow) window.mistPlay.editFrame(next).fellowship = fellow;
+    }
     if (version !== openingVersion) return false;
     if (dirty && !confirm('Há alterações sem salvar. Abrir outra cena mesmo assim? Exporte a cena atual para preservá-las.')) return false;
     if (scope && !scope.isActive()) throw new Error('Entre na conta do narrador para abrir esta Mesa.');
@@ -171,6 +201,7 @@
     records = nextRecords;
     delete next.campaignScope;
     scene = next;
+    storedFellowship = JSON.stringify(scene.narrative?.fellowship || null);
     observedStories = new Map(scene.elements.filter(personalHero).map(hero => [hero.id, storyValue(hero)]));
     revision = saved;
     dirty = false;
@@ -178,7 +209,7 @@
     action = null;
     folded.clear();
     report('');
-    if (saved) {
+    if (saved && !scope?.shared) {
       try { localStorage.setItem(lastSceneKey(scope), next.id); } catch {}
     }
     render();
@@ -217,6 +248,50 @@
     modal.replaceChildren(el('h2', label), ...nodes, error, button('Fechar', () => modal.close()));
     if (!modal.open) modal.showModal();
   }
+  function playContext() {
+    return {
+      scene,
+      author: campaign?.owner || '',
+      scope: preparationScope(campaign),
+      current: () => scene,
+      name: owner => owner ? ownerName(owner) : 'Elemento indisponível',
+      hero: actor => heroSource(rules.owner(scene, actor)),
+      open: openModal,
+      async load(next) {
+        if (!await switchScene(normalizeTableScene(next), campaign?.shared ? revision : 0)) return;
+        if (campaign?.shared) { changeCount++; dirty = true; }
+        await save(true);
+        if (modal.open) modal.close();
+      },
+      normalize: normalizeTableScene,
+      commit(next) {
+        scene = next;
+        if (modal.open) modal.close();
+        changed();
+      },
+      download: value => download({ scene: scene.name, summary: value }, 'resumo-da-cena.json'),
+      downloadFile: download,
+      printText,
+      reveal: campaign?.shared?.reveal,
+      publishFellowship: campaign?.shared?.publishFellowship,
+    };
+  }
+  function printText(title, sections) {
+    const win = window.open('', '_blank', 'popup,width=760,height=860');
+    if (!win) throw new Error('Permita a abertura da janela de impressão.');
+    const doc = win.document;
+    doc.title = title;
+    const style = doc.createElement('style');
+    style.textContent = '@page{margin:16mm}body{font:12pt/1.5 Georgia,serif;color:#281e15}h1,h2{break-after:avoid}p{white-space:pre-wrap;overflow-wrap:anywhere}';
+    doc.head.append(style);
+    doc.body.replaceChildren(ui.node(doc, 'h1', title));
+    for (const [label, text] of sections) {
+      if (label) doc.body.append(ui.node(doc, 'h2', label));
+      if (text) doc.body.append(ui.node(doc, 'p', text));
+    }
+    win.focus();
+    win.print();
+  }
   async function perform(task) {
     try { await task(); }
     catch (error) {
@@ -237,13 +312,16 @@
       if (!entry || !matchesCampaign(entry, campaign)) throw new Error('A cena não está mais disponível.');
       await switchScene(rules.importScene(entry), entry.revision);
     });
-    contextLabel.textContent = campaign ? campaign.name + ' · Cenas neste dispositivo' : '';
-    header.replaceChildren(heading, toolbar(choice, button('Nomear', () => formDialog('Nome da cena', {
+    const shared = campaign?.shared;
+    contextLabel.textContent = campaign ? campaign.name + (shared ? ' · Mesa compartilhada' : ' · Cenas neste dispositivo') : '';
+    const common = [
+      button('Nomear', () => formDialog('Nome da cena', {
       name: { label: 'Nome', required: true },
     }, ({ name }) => { scene.name = name || scene.name; changed(); }, { initial: scene })),
     button('Nova cena', () => formDialog('Nova cena', { name: { label: 'Nome da cena', required: true } },
       async ({ name }) => {
-        if (!await switchScene(rules.newScene(name || 'Cena sem nome'))) return false;
+        if (!await switchScene(rules.newScene(name || 'Cena sem nome'), shared ? revision : 0)) return false;
+        if (shared) { changeCount++; dirty = true; }
         await save(true);
       }, { buttonLabel: 'Criar cena' })),
     button('Salvar cena', () => perform(() => save(true))),
@@ -252,7 +330,20 @@
       download(file, (scene.name || 'cena').replace(/[\\/:*?"<>|]/g, '-') + '.json');
     }),
     button('Importar cena', importFile), button('Imprimir / PDF', printDialog),
-    button('Voltar às fichas', () => table.close())));
+    button('Voltar às fichas', () => table.close()),
+    ];
+    const leading = shared ? [
+      button('Gerenciar sessão', shared.show),
+      button('Carregar versão compartilhada', () => perform(async () => {
+        if (dirty && !confirm('Substituir a revisão pendente pela cena compartilhada? Você pode exportá-la primeiro.')) return;
+        await saver;
+        const current = await shared.read(true);
+        await shared.remove();
+        dirty = false;
+        await switchScene(current ? rules.importScene(current.scene) : rules.newScene(), current?.revision ?? 0);
+      })),
+    ] : [choice];
+    header.replaceChildren(heading, toolbar(...leading, ...common));
   }
 
   function importFile() {
@@ -261,36 +352,35 @@
     file.accept = '.json,application/json';
     file.onchange = () => perform(async () => {
       if (!file.files[0]) return;
-      const imported = rules.importScene(JSON.parse(await file.files[0].text()));
-      if (imported.elements.some(element => isCampaignHero(element) && element.campaignHero.campaignId !== campaign?.id)) {
-        throw new Error('Abra a Mesa da campanha correspondente para importar esta cena.');
-      }
-      for (const element of imported.elements.filter(item => item.type === 'challenge')) {
-        element.profile = editors.normalizeChallenge(element.profile);
-        element.sheet = editors.normalizeChallenge(element.sheet);
-        const groupKeys = element.sheet.cards.filter(card => !card.linked).map(card => card.id);
-        if (groupKeys.length !== element.groups.length || groupKeys.some(key => !element.groups.some(group => group.key === key))) {
-          throw new Error('A cena contém cartas independentes sem um estado correspondente.');
-        }
-      }
+      let imported = normalizeTableScene(JSON.parse(await file.files[0].text()));
       if (scene.id === imported.id || await readScene(imported.id)) {
         if (!confirm('Já existe uma cena com este identificador. Importar com um novo identificador e manter a cena existente?')) return;
-        const previousId = imported.id;
-        imported.id = rules.id();
-        imported.name += ' (importada)';
-        for (const tag of imported.tags) {
-          if (tag.ownerId === previousId) tag.ownerId = imported.id;
-          tag.sceneId = imported.id;
-        }
-        for (const element of imported.elements) if (element.parentId === previousId) element.parentId = imported.id;
+        imported = rules.forkScene(imported, imported.name + ' (importada)');
       }
-      if (await switchScene(imported)) {
+      if (await switchScene(imported, campaign?.shared ? revision : 0)) {
+        if (campaign?.shared) { changeCount++; dirty = true; }
         await save(true);
         modal.close();
       }
     });
     openModal('Importar cena', field('Cena em JSON', file));
     file.click();
+  }
+
+  function normalizeTableScene(data) {
+    const imported = rules.importScene(data);
+    if (imported.elements.some(element => isCampaignHero(element) && element.campaignHero.campaignId !== campaign?.id)) {
+      throw new Error('Abra a Mesa da campanha correspondente para importar esta cena.');
+    }
+    for (const element of imported.elements.filter(item => item.type === 'challenge')) {
+      element.profile = editors.normalizeChallenge(element.profile);
+      element.sheet = editors.normalizeChallenge(element.sheet);
+      const groupKeys = element.sheet.cards.filter(card => !card.linked).map(card => card.id);
+      if (groupKeys.length !== element.groups.length || groupKeys.some(key => !element.groups.some(group => group.key === key))) {
+        throw new Error('A cena contém cartas independentes sem um estado correspondente.');
+      }
+    }
+    return imported;
   }
 
   function ownerList() {
@@ -302,6 +392,7 @@
     : byName(record, rules.types[record.type]);
   const personalHero = element => element.type === 'hero' && !isCampaignHero(element) && element.libraryKey &&
     !element.libraryKey.startsWith('account:');
+  const heroSource = record => record?.campaignHero ? campaignHeroes.get(record.campaignHero.characterId)?.data : record?.sheet;
   const storyValue = hero => JSON.stringify(rules.heroSheet(scene, { ...hero, sheet: {} }).story);
   function refreshLocalHeroStories() {
     for (const hero of scene.elements.filter(personalHero)) {
@@ -746,6 +837,58 @@
     return panel;
   }
 
+  function heroDetails(hero) {
+    const data = hero.sessionHero || heroSource(hero);
+    if (!data) return null;
+    const panel = el('details', '', 'mist-play-select');
+    panel.append(el('summary', 'Temas, rótulos e desenvolvimento'));
+    const profile = [data.fields?.titulo, data.fields?.jogador].filter(Boolean).join(' · ');
+    if (profile) panel.append(el('p', profile));
+    const themes = window.mistGrowth.themes(data).filter(theme => theme.fields.titulo || theme.fields.missao);
+    for (const theme of themes) {
+      const card = el('details');
+      card.append(el('summary', [theme.fields.titulo, theme.virtue].filter(Boolean).join(' · ')));
+      if (theme.fields.missao) card.append(el('p', theme.fields.missao));
+      const tags = el('ul');
+      for (const tag of window.mistGrowth.tags(theme)) tags.append(el('li',
+        tag.name + (tag.weak ? ' · Fraqueza' : '') + (tag.burned ? ' · Riscado' : '')));
+      if (tags.children.length) card.append(tags);
+      card.append(el('p', ['melhoria', 'marco', 'abandono'].map((key, index) =>
+        ['Melhoria', 'Marcos', 'Abandono'][index] + ' ' + window.mistGrowth.count(theme, key) + '/3').join(' · ')));
+      if (theme.fields.especial) card.append(el('p', theme.fields.especial));
+      panel.append(card);
+    }
+    const promise = Object.keys(data.checks || {}).filter(key => /^promessa_\d+$/.test(key) && data.checks[key]).length;
+    panel.append(el('p', 'Promessa ' + promise + '/5'));
+    return panel;
+  }
+  function hooks() {
+    const list = el('ul', '', 'mist-play-history');
+    for (const hero of scene.elements.filter(item => item.type === 'hero')) {
+      const data = hero.sessionHero || heroSource(hero);
+      if (!data) continue;
+      const item = el('li');
+      item.append(el('strong', ownerName(hero)));
+      for (const theme of window.mistGrowth.themes(data)) {
+        const weaknesses = window.mistGrowth.tags(theme).filter(tag => tag.weak).map(tag => tag.name);
+        const progress = theme.growth.progress ? theme.growth.progress + ' Progresso(s)' : '';
+        const milestone = window.mistGrowth.count(theme, 'marco');
+        const abandon = window.mistGrowth.count(theme, 'abandono');
+        const details = [theme.fields.missao, weaknesses.join(', '), progress,
+          milestone >= 2 && 'Marcos ' + milestone + '/3', abandon >= 2 && 'Abandono ' + abandon + '/3'].filter(Boolean);
+        if (details.length) item.append(el('p', (theme.fields.titulo || 'Tema') + ' · ' + details.join(' · ')));
+      }
+      for (const bond of data.supplement?.relationships || []) item.append(el('p', [bond.companion, bond.relationship].filter(Boolean).join(' · ')));
+      const promise = Object.keys(data.checks || {}).filter(key => /^promessa_\d+$/.test(key) && data.checks[key]).length;
+      if (promise >= 4) item.append(el('p', 'Promessa ' + promise + '/5'));
+      list.append(item);
+    }
+    if (!list.children.length) list.append(el('li', 'Nenhum Herói disponível na cena.'));
+    openModal('Ganchos narrativos', list);
+  }
+  const challengeRoleNames = () => document.getElementById('agressores').contentWindow.mistChallenge?.roles || {};
+  const challengeRoles = item => [...new Set(item.sheet.cards.flatMap(card => card.visual?.roles || []))];
+
   function moduleFor(element, section) {
     const details = el('details', '', 'mist-module');
     details.id = 'scene-element-' + element.id;
@@ -787,6 +930,12 @@
       }
       await campaign.viewHero(element.campaignHero.characterId);
     })));
+    if (isCampaignHero(element) && campaign?.shared) controls.append(button('Enviar revisão ao jogador', () => perform(async () => {
+      const patch = window.MistReview.build(scene, element);
+      if (!confirm('Enviar as alterações deste Herói para que seu proprietário possa revisá-las?')) return;
+      await campaign.requestHeroReview(element.campaignHero.characterId, patch);
+      report('Revisão enviada ao jogador.');
+    })));
     else if (isSheet(element)) controls.append(button('Abrir ficha completa', () => viewSheet(element)));
     if (element.type === 'hero' && !isCampaignHero(element)) controls.append(button('Exportar ficha da cena', () =>
       download(rules.heroSheet(scene, element), ownerName(element).replace(/[\\/:*?"<>|]/g, '-') + '.json')));
@@ -795,6 +944,19 @@
       controls.append(button('Renomear instância', () => formDialog('Renomear instância', {
         name: { label: 'Nome da instância', required: true },
       }, ({ name }) => { if (name) { element.name = name; changed(); } }, { initial: element })));
+      const threats = element.sheet.cards.flatMap(card => (card.visual?.threats || []).map(threat => ({
+        ...threat, key: card.id + ':' + threat.id,
+        source: card.linked ? element.id : element.groups.find(group => group.key === card.id)?.id || element.id,
+      }))).filter(threat => threat.threat || threat.name);
+      if (threats.length) controls.append(button('Anunciar Ameaça da carta', () =>
+        formDialog('Ameaças da carta', { id: { label: 'Ameaça', choices: threats.map(threat =>
+          [threat.key, threat.name || threat.threat]) } }, ({ id }) => {
+          const threat = threats.find(record => record.key === id);
+          if (!threat) return false;
+          window.MistPlayUI.threatEditor(playContext(), { sourceId: threat.source, status: 'anunciada',
+            description: threat.threat || threat.name, consequence: (threat.consequences || []).map(item => item.text).filter(Boolean).join('\n') });
+          return false;
+        }, { buttonLabel: 'Revisar Ameaça' })));
     }
     const index = section.indexOf(element);
     if (index > 0) controls.append(button('Subir', () => moveModule(element, scene.elements.indexOf(section[index - 1]))));
@@ -802,10 +964,19 @@
     controls.append(button('Remover da cena', () => removeModule(element)));
     panel.append(controls);
     if (element.type === 'hero') {
+      const details = heroDetails(element);
+      if (details) panel.append(details);
       const story = heroStorySummary(element);
       if (story) panel.append(story);
     }
-    if (element.type === 'challenge') panel.append(challengeCards(element));
+    if (element.type === 'challenge') {
+      const difficulty = Math.max(0, ...element.sheet.cards.map(card => Number(card.visual?.difficulty) || 0));
+      const advertised = window.mistPlay.threats(scene).filter(threat =>
+        threat.sourceId === element.id && !window.mistPlay.finalThreat(threat.status)).length;
+      panel.append(el('p', [...challengeRoles(element).map(role => challengeRoleNames()[role] || role),
+        difficulty && 'Dificuldade ' + difficulty, advertised && advertised + ' ameaça(s) pendente(s)'].filter(Boolean).join(' · ')),
+      challengeCards(element));
+    }
     for (const record of [element, ...(element.groups || [])]) {
       if (element.groups?.length) {
         if (record === element && !element.sheet.cards.some(card => card.linked) && !rules.ownedTags(scene, record.id).length && !record.conditions.length) continue;
@@ -914,12 +1085,29 @@
         button('Adicionar Herói aberto', () => currentSheet('herois')),
       button(campaign ? 'Adicionar Desafio da biblioteca' : 'Adicionar da biblioteca', () => perform(chooseSheet)),
       button('Adicionar Desafio aberto', () => currentSheet('agressores')));
-    area.replaceChildren(nav, actionControls());
-    for (const [key, heading] of [['hero', 'Heróis'], ['challenge', 'Desafios'], ['scene', 'Cena']]) {
-      const items = scene.elements.filter(item => sectionType(item) === key);
+    const sections = [['hero', 'Heróis'], ['scene', 'Cena'], ['challenge', 'Desafios']];
+    const layout = toolbar(...[['', 'Tudo'], ...sections].map(([key, label]) => {
+      const tab = button(label, () => { sectionFilter = key; render(); });
+      tab.setAttribute('aria-pressed', String(sectionFilter === key));
+      return tab;
+    }));
+    layout.setAttribute('aria-label', 'Áreas da Mesa');
+    area.replaceChildren(nav, window.MistPlayUI.panel(playContext()), actionControls(), layout);
+    area.insertBefore(toolbar(button('Ganchos narrativos', hooks), button('Comitiva', () => window.MistCampaignTools.fellowship(playContext())),
+      button('Acampamento e Estadia', () => window.MistCampaignTools.camp(playContext())),
+      button('Preparação de aventuras', () => window.MistCampaignTools.openPreparation(playContext()))), layout);
+    for (const [key, heading] of sections) {
+      const items = scene.elements.filter(item => sectionType(item) === key &&
+        (key !== 'challenge' || !roleFilter || challengeRoles(item).includes(roleFilter)));
       const section = el('section', '', 'mist-table-section');
       section.dataset.section = key;
+      section.hidden = Boolean(sectionFilter && key !== sectionFilter);
       section.append(el('h3', heading));
+      if (key === 'challenge' && scene.elements.some(item => item.type === 'challenge')) {
+        const filter = select('Papel dos Desafios', [['', 'Todos os papéis'], ...Object.entries(challengeRoleNames())], roleFilter);
+        filter.onchange = () => { roleFilter = filter.value; render(); };
+        section.append(field('Papel', filter));
+      }
       if (key === 'scene') {
         const target = { ...rules.owner(scene, scene.id), grouped: scene.grouped };
         section.append(toolbar(button('Adicionar elemento', () => addElement('npc')),
@@ -1075,16 +1263,29 @@
   async function openTable(scope = null) {
     const version = ++openingVersion;
     if (scope && !scope.isActive()) throw new Error('Entre na conta do narrador para abrir esta Mesa.');
-    const sameScope = started && scope?.id === campaign?.id && scope?.owner === campaign?.owner;
+    const sameScope = started && scope?.id === campaign?.id && scope?.owner === campaign?.owner &&
+      scope?.shared?.id === campaign?.shared?.id;
     if (!sameScope) {
-      const stored = (await savedScenes()).filter(record => matchesCampaign(record, scope))
-        .sort((a, b) => b.savedAt - a.savedAt);
-      if (version !== openingVersion) return false;
-      let lastId;
-      try { lastId = localStorage.getItem(lastSceneKey(scope)); } catch {}
-      const last = stored.find(record => record.id === lastId) || stored[0];
-      const next = last ? rules.importScene(last) : rules.newScene();
-      if (!await switchScene(next, last?.revision ?? 0, scope, stored, version)) return false;
+      if (scope?.shared) {
+        const last = await scope.shared.read();
+        if (!await switchScene(last ? rules.importScene(last.scene) : rules.newScene(), last?.revision ?? 0, scope, [], version)) return false;
+        if (last?.pending) {
+          changeCount++;
+          dirty = true;
+          report(last.recovered ? 'Revisão recuperada de outra janela. Confira a cena e use Salvar cena para enviar.' :
+            'Há uma revisão pendente neste dispositivo.');
+          if (navigator.onLine && !last.recovered) save().catch(() => {});
+        }
+      } else {
+        const stored = (await savedScenes()).filter(record => matchesCampaign(record, scope))
+          .sort((a, b) => b.savedAt - a.savedAt);
+        if (version !== openingVersion) return false;
+        let lastId;
+        try { lastId = localStorage.getItem(lastSceneKey(scope)); } catch {}
+        const last = stored.find(record => record.id === lastId) || stored[0];
+        const next = last ? rules.importScene(await window.MistAssets.unpack(last)) : rules.newScene();
+        if (!await switchScene(next, last?.revision ?? 0, scope, stored, version)) return false;
+      }
     } else {
       campaign = scope;
       render();
@@ -1108,6 +1309,12 @@
 
   window.mistTable = Object.freeze({
     openCampaign: openTable,
+    assetOwner: () => campaign?.owner || '',
+    async artRecords(owner) {
+      return (await savedScenes())
+        .filter(entry => !entry.campaignScope || entry.campaignScope.owner === owner)
+        .map(entry => ({ name: entry.name, data: entry }));
+    },
     updateLocalHeroStory(key, data) {
       const hero = scene.elements.find(item => personalHero(item) && item.libraryKey === key);
       if (!hero) return;

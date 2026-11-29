@@ -1,5 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-app.js';
 import { connectAuthEmulator, getAuth } from 'https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js';
+import { connectSessions } from './mist-session-store.js';
 import {
   collection, connectFirestoreEmulator, doc, documentId, getDocFromServer, getDocsFromServer,
   getFirestore, limit, orderBy, query, runTransaction, serverTimestamp, setDoc, startAfter, where, writeBatch,
@@ -60,9 +61,16 @@ export async function connect() {
     if (!snapshot.exists()) throw new Error(message);
     return snapshot.data();
   };
+  const removeMembership = async (transaction, data) => {
+    if (!data.campaign) return;
+    const target = need(await transaction.get(campaign(data.campaign)), 'A campanha não existe mais.');
+    transaction.delete(member(data.campaign, data.owner));
+    if (target.narrator !== data.owner) transaction.delete(credit(data.owner, data.campaign));
+  };
 
   return {
     auth,
+    sessions: connectSessions(db, uid),
     mine: () => list(query(collection(db, 'characters'), where('owner', '==', uid()))),
     myAggressors: () => list(aggressors(uid())),
     publicCharacters: (after, pageSize, owner) => {
@@ -123,6 +131,7 @@ export async function connect() {
             { code: 'sheet-revision-changed' });
         }
         if (!keepLocal) return current;
+        if (!current && !local.firstUpload) throw new Error('A ficha foi removida da nuvem.');
         const { name, sheet, visibility } = local;
         const data = { name, sheet, owner };
         if (hero) {
@@ -135,6 +144,21 @@ export async function connect() {
         return data;
       });
       return saved ? { id: ref.id, ...saved } : null;
+    },
+    async deleteSheet(record, kind) {
+      const owner = uid();
+      if (owner !== record.owner) throw new Error('Entre na conta da ficha.');
+      const ref = kind === 'herois' ? character(record.id) : doc(aggressors(owner), record.id);
+      await runTransaction(db, async transaction => {
+        const snapshot = await transaction.get(ref);
+        if (!snapshot.exists()) return;
+        const data = snapshot.data();
+        if (data.owner !== owner) throw new Error('Apenas o autor pode excluir esta ficha.');
+        if (data.campaign !== record.campaign) throw new Error('O vínculo com a campanha mudou. Atualize a lista de fichas.');
+        await removeMembership(transaction, data);
+        if (data.token) transaction.delete(share(data.token));
+        transaction.delete(ref);
+      });
     },
     async join(token, target, selected, newCharacter) {
       const owner = uid();
@@ -166,11 +190,25 @@ export async function connect() {
       await runTransaction(db, async transaction => {
         const data = need(await transaction.get(ref), 'A ficha não existe mais.');
         if (!data.campaign) return;
-        const summary = credit(owner, data.campaign);
-        const target = need(await transaction.get(campaign(data.campaign)), 'A campanha não existe mais.');
+        if (data.owner !== owner) throw new Error('Entre na conta da ficha.');
+        await removeMembership(transaction, data);
         transaction.update(ref, { campaign: '' });
-        transaction.delete(member(data.campaign, owner));
-        if (target.narrator !== owner) transaction.delete(summary);
+      });
+    },
+    async removePlayer(id, owner) {
+      const narrator = uid();
+      if (owner === narrator) throw new Error('Use Sair da campanha para desvincular seu próprio Herói.');
+      await runTransaction(db, async transaction => {
+        const membership = member(id, owner);
+        const link = await transaction.get(membership);
+        if (!link.exists()) return;
+        const ref = character(link.data().character);
+        const hero = await transaction.get(ref);
+        if (hero.exists() && hero.data().owner === owner && hero.data().campaign === id) {
+          transaction.update(ref, { campaign: '' });
+        }
+        transaction.delete(membership);
+        transaction.delete(credit(owner, id));
       });
     },
   };

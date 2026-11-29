@@ -97,6 +97,9 @@ body.game-view #navigation { display: none; }
 #sheet-library-items strong { display: block; overflow-wrap: anywhere; }
 #sheet-library-items span { display: block; color: #aebc9e; font-size: 12px; }
 #sheet-library-items [data-tone=pending] { color: #ecc087; }
+#sheet-library-items .sheet-library-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#sheet-library-items .sheet-library-actions button { white-space: nowrap; }
+#sheet-library-items .sheet-library-remove { color: #f2b6a9; }
 #sheet-library-status:empty, #sheet-library-items:empty, #sheet-library-login[hidden] { display: none; }
 @media (max-width: 650px) {
   #navigation { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 12px; }
@@ -111,6 +114,16 @@ body.game-view #navigation { display: none; }
 <link id="mist-table-styles" rel="stylesheet" href="./web/mist-table.css">
 <script src="./web/mist-rules.js"></script>
 <script src="./web/mist-controls.js"></script>
+<script src="./web/mist-growth.js"></script>
+<script defer src="./web/mist-growth-ui.js"></script>
+<script src="./web/mist-play.js"></script>
+<script src="./web/mist-review.js"></script>
+<script src="./web/mist-expedition.js"></script>
+<script src="./web/mist-preparation.js"></script>
+<script defer src="./web/mist-campaign-tools.js"></script>
+<script defer src="./web/mist-play-ui.js"></script>
+<script src="./web/mist-assets.js"></script>
+<script defer src="./web/mist-assets-ui.js"></script>
 <script defer src="./web/mist-table.js"></script>
 <style id="pdf-compatible-style" media="not all">
 :is(.sheet, .challenge-card),
@@ -152,10 +165,11 @@ body.game-view #navigation { display: none; }
 </style>
 <style id="hero-theme-style" media="not all">
 .sheet :is(.panel, .themetags) {
-  background-size: 128% 128%; background-repeat: no-repeat;
+  background-size: 155% 150%; background-repeat: no-repeat;
 }
+.sheet :is(.panel, .theme) { box-shadow: none; }
 .sheet .promise {
-  background-size: 112% auto; background-repeat: no-repeat;
+  background-size: 120% auto; background-repeat: no-repeat;
 }
 #hero-theme-pages:empty, #hero-supplement-pages:empty { display: none; }
 .sheet .tagrow[data-hindering=true] .tagtext:not(:empty) { background-color: #ebac71; }
@@ -468,6 +482,11 @@ function makeSupplementEntry(section, data = {}, primary = false) {
     const { id, companion, relationship, used, burned, ...other } = data;
     relationshipDetails.set(row, other);
     row.dataset.relationshipUsed = String(used === true || burned === true);
+  }
+  if (section.key === 'quintessences') {
+    const { effect, resources, limits, current } = data;
+    relationshipDetails.set(row, Object.fromEntries(Object.entries({ effect, resources, limits, current })
+      .filter(([, value]) => typeof value === 'string' && value)));
   }
   if (section.key === 'backpack') heroFitQueue.add(row);
   if (section.columns) {
@@ -807,9 +826,11 @@ $('workspace').addEventListener('keydown', event => {
   if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) heroRowMenu(event);
 });
 
+let heroDevelopment;
 const getMainHero = getData;
 getData = function () {
   const data = getMainHero();
+  if (heroDevelopment) data.development = structuredClone(heroDevelopment);
   if (extraThemeCards.length) data.extraThemes = extraThemeCards.map(card => {
     const id = card.dataset.extraTheme;
     const prefix = ('tema_' + id + '_').length;
@@ -843,6 +864,7 @@ getData = function () {
 
 const loadMainHero = loadData;
 loadData = function (data) {
+  heroDevelopment = data?.development ? structuredClone(data.development) : undefined;
   heroStoryOwner = heroStory.validId(data.story?.ownerId) ? data.story.ownerId : heroStory.id();
   heroStoryThemes = Array.isArray(data.story?.themes) ? data.story.themes : [];
   heroArchivedTags = [];
@@ -894,6 +916,17 @@ loadData = function (data) {
   refreshThemePages();
   refreshExtraThemeControls();
 };
+const heroGrowthButton = document.createElement('button');
+heroGrowthButton.type = 'button';
+heroGrowthButton.textContent = 'Desenvolvimento do Herói';
+heroGrowthButton.onclick = () => parent.MistGrowthUI.open({
+  snapshot: () => getData(),
+  apply(next) {
+    loadData(next);
+    notifyHeroPageChange();
+  },
+});
+if (!extraThemePages.inert) extraThemeControls.after(heroGrowthButton);
 
 const printMainHero = makePrintDoc;
 const heroPrintFinish = document.createElement('select');
@@ -1564,6 +1597,7 @@ body.editor-viewer:not(.play-mode) :is(#main, main).editor-stage { grid-template
   </label>
   <p id="sheet-library-status" role="status"></p>
   <button id="sheet-library-login" type="button" hidden>Entrar na conta</button>
+  <button id="sheet-library-art" type="button">Biblioteca de ilustrações</button>
   <ul id="sheet-library-items"></ul>
 </dialog>
 <dialog id="game-open-dialog" aria-labelledby="game-open-title">
@@ -2381,24 +2415,20 @@ function bindChallengeLayers() {
     applyButton.onclick = apply;
     url.onchange = apply;
     fileButton.onclick = () => file.click();
-    file.onchange = async () => {
-      if (!file.files.length) return;
-      try {
-        const data = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(reader.result);
-          reader.onerror = reject;
-          reader.readAsDataURL(file.files[0]);
-        });
-        if (state.layers[kind] !== current || isPlaying()) return;
-        current.url = data;
-        url.value = '';
-        status.textContent = 'Imagem incorporada';
-        render();
-      } catch {
-        status.textContent = 'Não foi possível ler a imagem.';
-      }
+    const applyImage = data => {
+      if (!data || state.layers[kind] !== current || isPlaying()) return;
+      current.url = data;
+      url.value = '';
+      status.textContent = 'Imagem incorporada';
+      render();
     };
+    const artError = error => { status.textContent = error.message || 'Não foi possível ler a imagem.'; };
+    file.onchange = () => {
+      if (file.files[0]) parent.MistAssets.importFile(file.files[0], window.mistAssetOwner || '').then(applyImage, artError);
+    };
+    const choose = control('Usar ilustração da biblioteca', () =>
+      parent.MistAssetLibrary.choose(window.mistAssetOwner || '').then(applyImage, artError));
+    fileButton.parentElement.after(choose);
     $(kind + 'clear').onclick = () => { url.value = ''; apply(); };
     for (const prop of ['x','y','scale','rotation','opacity','fit']) {
       $(kind + prop).oninput = event => {
@@ -3199,6 +3229,7 @@ function printChallenges(selection, finish, initial = false, withConditions = fa
 }
 window.mistChallenge = Object.freeze({
   normalize: libraryFormat,
+  roles: challengeRoles,
   renderCards(data) {
     return data.cards.map(card => {
       const article = renderCard(card, data, false, true);
@@ -3228,7 +3259,8 @@ const paneSwitch=`<div class="editor-pane-switch" role="group" aria-label="Área
  <button type="button" data-show-pane="sheet" aria-controls="workspace" aria-pressed="true">Ficha</button>
  <button type="button" data-show-pane="controls" aria-controls="controls" aria-pressed="false">Controles</button>
 </div>`;
-const localWrites = `  function write(id,data,meta,expected){
+const localWrites = `  async function write(id,data,meta,expected){
+    const packed=await parent.MistAssets.pack(data);
     return new Promise((resolve,reject)=>{
       const tx=db.transaction(meta?['sheets','catalog']:['sheets'],'readwrite');
       const sheets=tx.objectStore('sheets');
@@ -3238,7 +3270,7 @@ const localWrites = `  function write(id,data,meta,expected){
       tx.onabort=()=>reject(conflict ? new Error('A ficha mudou em outra janela. Abra-a novamente ou salve uma cópia.') :
         tx.error||new Error('Não foi possível salvar a ficha.'));
       const put=()=>{
-        sheets.put(record);
+        sheets.put({...record,data:packed});
         if(meta)tx.objectStore('catalog').put(meta);
       };
       if(!expected){put();return;}
@@ -3249,6 +3281,12 @@ const localWrites = `  function write(id,data,meta,expected){
       };
     });
   }
+`;
+const localAssetReads = `  const storedRead=read;
+  read=async(store,key)=>{
+    const record=await storedRead(store,key);
+    return store==='sheets'&&record?.data ? {...record,data:await parent.MistAssets.unpack(record.data)} : record;
+  };
 `;
 const libraryTools = `  const binding=record=>({id:record.id,version:record.version});
   const metadata=(id,data,name=labelOf(data))=>({id,name,updated:Date.now()});
@@ -3321,6 +3359,14 @@ const libraryTools = `  const binding=record=>({id:record.id,version:record.vers
         writing:!storageError&&(draftWrite||dirty),error:storageError};
     },
     list:()=>list(),
+    async artRecords(){
+      const records=await list();
+      const entries=await Promise.all(records.map(async record=>{
+        const stored=await storedRead('sheets',record.id);
+        return stored ? {name:record.name,data:stored.data} : null;
+      }));
+      return entries.filter(Boolean);
+    },
     load:id=>read('sheets',id),
     replaceCurrent:(data,blank)=>loadCurrent(data,blank),
     async openCurrent(id){
@@ -3392,6 +3438,7 @@ function addSaveTools(editor,kind){
   .replace('/* Biblioteca local',()=>replacementTools+'\n/* Biblioteca local')
   .replace('let db=null, ready=false','let activeSheet=null,sheetEpoch=0;\n  let db=null, ready=false')
   .replace(/^  function write\(id,data,meta\).*\n/m,localWrites)
+  .replace(/^  function read\(store,key\).*\n/m,match=>match+localAssetReads)
   .replace(/^  async function saveNamed\(id\).*\n/m,libraryTools)
   .replace(/^  function schedule\(\)\{.*\n  function flush\(\)\{.*\n/m,localDraftHooks)
   .replace(/^  \$\('localOpen'\)\.onclick=.*$/m,"  $('localOpen').onclick=()=>window.sheetLibrary.openCurrent(select.value).catch(error=>report(error.message,true));")
@@ -3450,7 +3497,22 @@ function editorDocument(kind){
    .replace('<main id="main"><aside id="controls">', '<main id="main" class="editor-stage"><aside id="controls" class="editor-sidebar">')
    .replace('<label>Zoom da prévia</label>'+zoom,'')
    .replace('<section id="workspace">', '<section id="workspace" class="editor-workspace"><div class="editor-previewbar"><label for="zoom">Prévia da ficha</label>'+zoom+'</div>')
-   .replace('<details open class="edit-only"><summary>Ilustração', '<details class="edit-only"><summary>Ilustração'),kind);
+   .replace('<details open class="edit-only"><summary>Ilustração', '<details class="edit-only"><summary>Ilustração')
+   .replace(/\$\(k\+'file'\)\.onchange=e=>\{.*?r\.readAsDataURL\(f\)\};/,()=>`
+    const file=$(k+'file'), status=$(k+'status');
+    const applyImage=source=>{
+      if(!source||document.body.classList.contains('play-mode')||layers[k]!==l)return;
+      l.url=source;$(k+'url').value='';status.textContent='Imagem incorporada';applyArt()
+    };
+    const artError=error=>{status.textContent=error.message||'Não foi possível abrir a imagem.'};
+    file.onchange=()=>{
+      if(file.files[0])parent.MistAssets.importFile(file.files[0],window.mistAssetOwner||'').then(applyImage,artError)
+    };
+    const choose=document.createElement('button');
+    choose.type='button';choose.textContent='Usar ilustração da biblioteca';
+    choose.onclick=()=>parent.MistAssetLibrary.choose(window.mistAssetOwner||'').then(applyImage,artError);
+    $(k+'filebtn').parentElement.after(choose);
+   `),kind);
  }
  const library = libraryTools
    .replace('const data=snapshot();', "const data=snapshot();if(activeSheet&&!expected)data.id=uid();")
@@ -3467,11 +3529,14 @@ function editorDocument(kind){
         return {record:{id,data:copy,version:idForNew()},
           meta:{id,name:labelOf(copy),updated:Date.now(),...challengeCatalog(copy)}};
       });
+      const packed=await Promise.all(records.map(async ({record,meta})=>({
+        record:{...record,data:await parent.MistAssets.pack(record.data)},meta
+      })));
       await new Promise((resolve,reject)=>{
         const tx=db.transaction(['sheets','catalog'],'readwrite');
         tx.oncomplete=resolve;
         tx.onabort=()=>reject(tx.error||new Error('Não foi possível importar o grupo.'));
-        for(const {record,meta} of records){
+        for(const {record,meta} of packed){
           tx.objectStore('sheets').add(record);
           tx.objectStore('catalog').add(meta);
         }
@@ -3637,12 +3702,14 @@ async function saveEditor(frame, shortcut = false) {
 
 const sheetLibraryDialog = $('sheet-library-dialog');
 let libraryVersion = 0;
-async function refreshSheetLibrary() {
+async function refreshSheetLibrary(feedback = '') {
   const version = ++libraryVersion;
   const kind = activeEditor().dataset.kind || activeEditor().id;
   $('sheet-library-title').textContent = kind === 'herois' ? 'Biblioteca de Heróis' : 'Biblioteca de Desafios';
   const library = $(kind).contentWindow.sheetLibrary;
-  const filter = $('sheet-library-source').value;
+  const source = $('sheet-library-source');
+  source.disabled = false;
+  const filter = source.value;
   const list = $('sheet-library-items');
   const status = $('sheet-library-status');
   const current = () => libraryVersion === version && sheetLibraryDialog.open;
@@ -3650,7 +3717,12 @@ async function refreshSheetLibrary() {
   list.replaceChildren();
   status.textContent = 'Carregando fichas…';
   $('sheet-library-login').hidden = filter === 'local' || !window.sheetAccount || hasCloud;
-  let localError = '', cloudError = '', opening = false;
+  let localError = '', cloudError = '', busy = false;
+  function setBusy(value) {
+    busy = value;
+    for (const control of list.querySelectorAll('button')) control.disabled = value;
+    source.disabled = value;
+  }
   function append(entries) {
     for (const entry of entries) {
       const item = document.createElement('li');
@@ -3661,22 +3733,38 @@ async function refreshSheetLibrary() {
       chip.textContent = entry.source;
       chip.dataset.tone = entry.tone;
       label.append(name, chip);
-      const open = gameButton('Abrir', async () => {
-        if (opening || !current()) return;
-        opening = true;
+      const controls = document.createElement('div');
+      controls.className = 'sheet-library-actions';
+      controls.append(gameButton('Abrir', async () => {
+        if (busy || !current()) return;
+        setBusy(true);
         status.textContent = 'Abrindo ficha…';
-        for (const control of list.querySelectorAll('button')) control.disabled = true;
         try {
           await entry.open();
           if (sheetLibraryDialog.open) sheetLibraryDialog.close();
         } catch (error) {
           status.textContent = error.message || 'Não foi possível abrir a ficha.';
-          for (const control of list.querySelectorAll('button')) control.disabled = false;
         } finally {
-          opening = false;
+          if (version === libraryVersion) setBusy(false);
         }
-      });
-      item.append(label, open);
+      }));
+      if (entry.remove) {
+        const remove = gameButton('Excluir da nuvem', async () => {
+          if (busy || !current()) return;
+          setBusy(true);
+          try {
+            const feedback = await entry.remove();
+            if (feedback && current()) await refreshSheetLibrary(feedback);
+          } catch (error) {
+            if (current()) status.textContent = error.message || 'Não foi possível excluir a ficha.';
+          } finally {
+            if (version === libraryVersion) setBusy(false);
+          }
+        });
+        remove.className = 'sheet-library-remove';
+        controls.append(remove);
+      }
+      item.append(label, controls);
       list.append(item);
     }
   }
@@ -3709,19 +3797,20 @@ async function refreshSheetLibrary() {
   if (cloud) {
     status.textContent = 'Consultando a nuvem…';
     const entries = await cloud;
-    if (!current() || opening) return;
+    if (!current() || busy) return;
     if (entries.failed) cloudError = 'Não foi possível consultar as fichas da conta.';
     else {
       append(entries);
       if (entries.offline) cloudError = 'Nuvem indisponível. As pendências deste dispositivo ainda podem ser abertas.';
     }
   }
-  status.textContent = localError || cloudError ||
+  status.textContent = feedback || localError || cloudError ||
     (!list.children.length ? filter === 'cloud' && !hasCloud ? 'Entre na conta para acessar as fichas da nuvem.' : 'Nenhuma ficha encontrada.' : '');
 }
 $('sheet-library-close').onclick = () => sheetLibraryDialog.close();
-$('sheet-library-source').onchange = refreshSheetLibrary;
+$('sheet-library-source').onchange = () => refreshSheetLibrary();
 $('sheet-library-login').onclick = () => window.sheetAccount?.openAccount();
+$('sheet-library-art').onclick = () => window.MistAssetLibrary.open();
 function openSheetLibrary() {
   if (!sheetLibraryDialog.open) sheetLibraryDialog.showModal();
   void refreshSheetLibrary();

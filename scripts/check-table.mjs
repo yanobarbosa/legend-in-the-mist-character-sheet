@@ -120,6 +120,17 @@ try {
   }).catch(error=>{ if(/Inspected target navigated|context/i.test(error.message)) return false; throw error; }),
   'Aplicativo não inicializou: '+JSON.stringify(runtimeErrors));
   await ready();
+  if (process.env.MIST_CHECK_SESSIONS) {
+    const { checkSessions } = await import('./check-sessions.mjs');
+    const createGuest = async () => {
+      const { browserContextId } = await send('Target.createBrowserContext');
+      const { targetId: guestTarget } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
+      const guest = await attach(guestTarget);
+      await guest.call('Page.navigate', { url });
+      return guest;
+    };
+    await checkSessions({ host: { call, evaluate }, createGuest, until, screenshot });
+  } else {
   await evaluate(()=>{
     const hero=document.getElementById('herois').contentWindow;
     hero.sheetSnapshot.restore({
@@ -403,9 +414,168 @@ try {
   await until(()=>evaluate(()=>!document.getElementById('game-mist-table').hidden),'Modo de jogo não ofereceu acesso à Mesa');
   await evaluate(()=>document.getElementById('game-mist-table').click());
   assert.equal(await evaluate(()=>table.open),true);
+
+  await evaluate(async () => {
+    table.close();
+    const frame = document.getElementById('herois');
+    frame.contentWindow.setPlayMode(false);
+    const image = document.createElement('canvas');
+    image.width = 2;
+    image.height = 1;
+    const paint = image.getContext('2d');
+    paint.fillStyle = '#91351b';
+    paint.fillRect(0, 0, 1, 1);
+    const blob = await new Promise(resolve => image.toBlob(resolve, 'image/png'));
+    const file = new File([blob], 'Recorte de teste.png', { type: 'image/png' });
+    const input = frame.contentDocument.getElementById('cutfile');
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event('change'));
+  });
+  await until(()=>evaluate(()=>document.getElementById('herois').contentDocument
+    .getElementById('cutstatus').textContent==='Imagem incorporada'), 'Importação de ilustração no quadro não concluiu');
+  await evaluate(async () => {
+    const hero = document.getElementById('herois').contentWindow;
+    await hero.sheetLibrary.saveCurrent();
+    const id = hero.sheetLibrary.currentId();
+    const saved = await hero.sheetLibrary.load(id);
+    const embedded = saved.data.layers.cut.url;
+    const records = await hero.sheetLibrary.artRecords();
+    const disk = records.find(record => record.name === 'Soryan Velmort').data;
+    if (!disk.layers.cut.url.startsWith('mist-asset:sha256:png:')) throw Error('A ficha persistiu a imagem incorporada');
+    const migrated = await MistAssets.pack({ legacy: embedded, duplicate: [embedded], link: 'https://example.test/art.png',
+      composition: { x: 9, y: -4, opacity: 80, clip: true } });
+    if (migrated.legacy !== migrated.duplicate[0] || migrated.link !== 'https://example.test/art.png' ||
+        migrated.composition.y !== -4 || migrated.composition.clip !== true) throw Error('Migração mudou a imagem ou sua composição');
+    if (JSON.stringify(await MistAssets.pack(migrated)) !== JSON.stringify(migrated)) throw Error('A migração repetida mudou a ficha');
+    if ((await MistAssets.unpack(migrated)).legacy !== embedded) throw Error('O JSON portável perdeu os bytes originais');
+    const entries = await MistAssets.library([''], records);
+    const asset = entries.find(entry => entry.id === migrated.legacy);
+    if (!asset || asset.width !== 2 || asset.height !== 1 || !asset.usedIn.includes('Soryan Velmort')) {
+      throw Error('Biblioteca não relacionou a imagem às dimensões e à ficha');
+    }
+    const bitmap = await createImageBitmap(asset.blob);
+    const canvas = document.createElement('canvas');
+    canvas.width = 2;
+    canvas.height = 1;
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    if (context.getImageData(0, 0, 2, 1).data[7] !== 0) throw Error('PNG perdeu a transparência');
+    const challenge = document.getElementById('agressores').contentWindow;
+    const picker = [...challenge.document.querySelectorAll('button')].find(button =>
+      button.textContent === 'Usar ilustração da biblioteca');
+    picker.click();
+  });
+  await until(()=>evaluate(()=>document.querySelector('.mist-assets-dialog [aria-label="Usar imagem Recorte de teste.png"]')),
+    'O seletor de ilustrações do Desafio não carregou a imagem');
+  await evaluate(()=>document.querySelector('.mist-assets-dialog [aria-label="Usar imagem Recorte de teste.png"]').click());
+  await until(()=>evaluate(()=>document.getElementById('agressores').contentDocument.getElementById('bgstatus').textContent==='Imagem incorporada'),
+    'O Desafio não recebeu a imagem selecionada');
+  await evaluate(()=>MistAssetLibrary.open());
+  await until(()=>evaluate(()=>document.querySelector('.mist-assets-dialog li img')?.complete), 'Miniatura indisponível');
+  await screenshot('biblioteca-ilustracoes.png');
+  await evaluate(()=>document.getElementById('mist-assets-close').click());
+  console.log('OK ilustrações: migração, PNG transparente, deduplicação, referências, JSON portável e reutilização');
+
+  await evaluate(() => document.getElementById('open-mist-table').click());
+  await until(() => evaluate(() => table.open), 'Mesa indisponível para testar o assistente');
+  await evaluate(() => {
+    press(table, 'Assistente de ações');
+    for (const [label, value] of [['Descrição da ação', 'Analisar as defesas'], ['Primeiro dado físico', '4'],
+      ['Segundo dado físico', '3'], ['Relação de Virtude', '6']]) {
+      const field = document.querySelector('.mist-action-form [aria-label="' + label + '"]');
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    press(form, 'Revisar ação');
+  });
+  assert.match(await evaluate(() => form.textContent), /Total 13/);
+  await screenshot('revisao-acao.png');
+  await evaluate(() => {
+    press(form, 'Confirmar ação');
+    press(table, 'Histórico');
+  });
+  assert.match(await evaluate(() => form.textContent), /Analisar as defesas/);
+  await evaluate(() => {
+    press(form, 'Fechar');
+    press(table, 'Preparação de aventuras');
+  });
+  await until(() => evaluate(() => form.textContent.includes('Importar aventura')), 'Biblioteca narrativa não abriu');
+  await evaluate(() => {
+    press(form, 'Preparar a partir desta cena');
+    control(form,'Nome da preparação').value = 'Treino no Átrio';
+    control(form,'Introdução').value = 'O vitral ilumina o átrio.';
+    control(form,'Segredos').value = 'Um emblema está oculto no autômato.';
+    press(form,'Salvar preparação');
+  });
+  await until(() => evaluate(() => form.textContent.includes('Treino no Átrio') && form.textContent.includes('Iniciar cena')),
+    'Preparação não foi preservada');
+  await screenshot('preparacao-aventuras.png');
+  await evaluate(() => {
+    const original = window.open;
+    const doc = document.implementation.createHTMLDocument('');
+    let printed = false;
+    window.open = () => ({ document: doc, focus() {}, print() { printed = true; } });
+    try { press(form, 'Imprimir para jogadores'); }
+    finally { window.open = original; }
+    if (!printed || !doc.body.textContent.includes('O vitral ilumina o átrio.') || doc.body.textContent.includes('emblema')) {
+      throw Error('A impressão para jogadores não separou a introdução dos segredos da preparação');
+    }
+  });
+  await evaluate(() => press(form,'Iniciar cena'));
+  await until(() => evaluate(() => !form.open && control(table,'Cenas salvas').selectedOptions[0]?.textContent==='Treino no Átrio'),
+    'A instância não foi iniciada a partir da preparação');
+  await evaluate(() => {
+    table.close();
+    const hero = document.getElementById('herois').contentWindow;
+    press(hero.document,'Desenvolvimento do Herói');
+  });
+  await until(() => evaluate(() => document.querySelector('.mist-growth-dialog')?.open), 'Assistente de desenvolvimento indisponível');
+  await evaluate(() => {
+    const growth = document.querySelector('.mist-growth-dialog');
+    for (let mark = 0; mark < 3; mark++) press(growth,'Marcar Melhoria');
+  });
+  assert.match(await evaluate(() => document.querySelector('.mist-growth-dialog').textContent), /Progressos disponíveis 1/);
+  await screenshot('desenvolvimento-heroi.png');
+  await evaluate(() => press(document.querySelector('.mist-growth-dialog'),'Fechar'));
+  if (process.env.MIST_PREVIEWS) {
+    const demo = await evaluate(() => {
+      const rules = window.mistRules;
+      const scene = rules.newScene('Átrio de treinamento');
+      const kael = rules.addHero(scene, { fields: { nome: 'Kael Dravannis', tema_1_titulo: 'Artífice',
+        tema_1_poder_1: 'Mecanismos arcanos', tema_1_poder_2: 'Precisão', tema_1_missao: 'Proteger os colegas' },
+      checks: {}, virtues: ['aventura', 'origem', 'origem', 'origem'] }, 'Kael Dravannis');
+      const soryan = rules.addHero(scene, { fields: { nome: 'Soryan Velmort', tema_1_titulo: 'Cirurgião da Névoa',
+        tema_1_fraqueza_1: 'Vulnerável em combate próximo' }, checks: {} }, 'Soryan Velmort');
+      rules.addHero(scene, { fields: { nome: 'Elenya Valtheris', tema_1_titulo: 'Criomancia',
+        tema_1_poder_1: 'Gelo dirigido' }, checks: {} }, 'Elenya Valtheris');
+      const fight = { name: 'Autômato de treinamento', difficulty: 3, roles: ['Aggressor'],
+        threats: [{ threat: 'Ergue o braço mecânico.', consequence: 'Golpe mecânico · ferido-3' }] };
+      const tutor = { name: 'Lyandor Valtheris', difficulty: 0, roles: ['Watcher', 'Support'],
+        threats: [{ threat: 'Observa a falha na defesa da equipe.', consequence: 'Pede uma explicação.' }] };
+      for (const profile of [fight, tutor]) {
+        rules.addChallenge(scene, window.mistEditors.normalizeChallenge({
+          ...profile, version: 1, layers: {}, limits: [], tags: [],
+        }), profile.name);
+      }
+      rules.createStoryTheme(scene, kael.id, { name: 'Torreta Arcana' });
+      rules.createStoryTheme(scene, soryan.id, { name: 'Lacaio Suturado' });
+      const reward = { type: 'object', id: rules.id(), name: 'Pedestal do átrio', conditions: [] };
+      scene.elements.push(reward);
+      rules.createStoryTheme(scene, reward.id, { name: 'Espada Glacial de Valtheris' });
+      window.mistPlay.editFrame(scene).stakes = 'Concluir o treino antes que o autômato atravesse o átrio.';
+      return rules.importScene(scene);
+    });
+    await writeFile(process.env.MIST_PREVIEWS + '/arcanuum-cena-demo.json', JSON.stringify(demo, null, 2));
+  }
+  console.log('OK condução: rolagem e histórico, preparação reutilizável e desenvolvimento na ficha');
+
   const errors=runtimeErrors.filter(error=>error.url==='about:srcdoc'||error.url?.includes('mist-table'));
   assert.equal(errors.length,0,JSON.stringify(errors));
   console.log('Mesa de Jogo validada em '+(desktop?'Electron':'Chromium')+': biblioteca, instâncias, marcadores, transferências, tema, uso único, ficha protegida e recarga.');
+  }
 } finally {
   socket?.close();
   server?.close();

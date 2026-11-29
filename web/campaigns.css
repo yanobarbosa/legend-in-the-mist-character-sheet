@@ -74,3 +74,35 @@ body:has(#cloud-editor-frame[data-kind="agressores"]) #agressores { visibility: 
 #cloud-save-status:empty { display: none; }
 #cloud-save-dialog [hidden], #cloud-comparison [hidden] { display: none !important; }
 #cloud-keep-local, #cloud-stage { border-color: #af905f; background: #55412a; font-weight: 650; }
+
+.mist-session-dialog { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.mist-session-dialog header, .mist-session-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+}
+.mist-session-dialog h2 { flex: 1 1 220px; margin: 0; overflow-wrap: anywhere; }
+.mist-session-dialog h3 { margin-block: 12px 6px; }
+.mist-session-dialog .mist-form { margin-block: 10px; }
+.mist-session-dialog .mist-form[hidden], .mist-session-status:empty { display: none; }
+.mist-session-dialog label { display: grid; gap: 4px; }
+.mist-session-dialog :is(input, textarea, select) {
+  min-width: 0; width: 100%; padding: 6px 8px;
+  color: #f4ead7; background: #2c251e; border: 1px solid #6b5440; border-radius: 5px; font: inherit;
+}
+.mist-session-dialog button {
+  border: 1px solid #6b5440; border-radius: 5px; padding: 6px 9px;
+  color: #f4e7cd; background: #362d24; font: inherit; cursor: pointer;
+}
+.mist-session-list { padding: 0; display: grid; gap: 7px; list-style: none; }
+.mist-session-list li { border: 1px solid #604e3c; border-radius: 5px; padding: 8px; overflow-wrap: anywhere; }
+.mist-session-list li > span { margin-left: 8px; color: #dfc49a; }
+.mist-session-list li > button { margin: 4px 8px 0 0; }
+.mist-session-list p, .mist-session-info p { white-space: pre-wrap; margin-block: 4px; }
+.mist-session-disclosure { padding: 8px 10px; margin-block: 8px; border: 1px solid #604e3c; border-radius: 5px; }
+.mist-session-disclosure summary { cursor: pointer; color: #edcf9d; }
+.mist-session-dialog [hidden] { display: none !important; }
+@media (max-width: 465px) {
+  .mist-session-dialog header { display: grid; grid-template-columns: 1fr auto auto; }
+  .mist-session-dialog header h2 { grid-column: 1 / -1; }
+  .mist-session-dialog header button:first-of-type { grid-column: 2; }
+  .mist-session-dialog header button:last-of-type { grid-column: 3; }
+}
