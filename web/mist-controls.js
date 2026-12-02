@@ -37,6 +37,11 @@
     label.append(control);
     return label;
   };
+  function dialogFooter(doc, ...actions) {
+    const footer = node(doc, 'footer', '', 'mist-controls mist-story-footer');
+    footer.append(...actions);
+    return footer;
+  }
 
   function trackingCard(doc, name, records, { change, print = false, initial = false, expanded = true } = {}) {
     const card = node(doc, print ? 'section' : 'details', '', 'mist-card mist-conditions');
@@ -296,19 +301,21 @@
   }
 
   function storyThemeForm(doc, values, save) {
-    const form = node(doc, 'form', '', 'mist-form');
+    const form = node(doc, 'form', '', 'mist-form mist-story-theme-form');
     const name = input(doc, 'Nome do tema', values.name || '');
     name.required = true;
+    name.autofocus = true;
     const description = input(doc, 'Descrição', values.description || '', true);
     const source = typeof values.art === 'string' ? values.art : '';
     const art = input(doc, 'URL da ilustração', source.startsWith('data:') ? '' : source);
     const file = input(doc, 'Arquivo de ilustração');
     file.type = 'file';
     file.accept = 'image/png,image/jpeg,image/webp,image/gif';
-    const artFields = node(doc, 'details');
+    const artFields = node(doc, 'details', '', 'mist-form-section');
     artFields.append(node(doc, 'summary', 'Ilustração'), field(doc, 'URL da ilustração', art), field(doc, 'Arquivo de ilustração', file));
     const config = { ...artDefaults, ...artSettings(values.artSettings) };
     const geometry = {};
+    const grid = node(doc, 'div', '', 'mist-theme-art-settings');
     for (const [key, label] of Object.entries({ x:'Posição horizontal (px)', y:'Posição vertical (px)', scale:'Escala (%)',
       rotation:'Rotação (°)', opacity:'Opacidade (%)', clip:'Recortar ao quadro' })) {
       const control = input(doc, label, key === 'clip' ? '' : config[key]);
@@ -317,11 +324,13 @@
       if (key === 'scale') { control.min = 1; control.max = 500; }
       if (key === 'opacity') { control.min = 0; control.max = 100; }
       geometry[key] = control;
-      artFields.append(field(doc, label, control));
+      if (key !== 'clip') grid.append(field(doc, label, control));
     }
+    artFields.append(grid, field(doc, 'Recortar ao quadro', geometry.clip));
     let keep = source.startsWith('data:') ? source : '';
     const owner = doc.defaultView.mistAssetOwner || (doc.defaultView === window ? window.mistTable?.assetOwner() : '') || '';
-    artFields.append(button(doc, 'Usar ilustração da biblioteca', async () => {
+    const actions = node(doc, 'div', '', 'mist-controls');
+    actions.append(button(doc, 'Usar ilustração da biblioteca', async () => {
       const image = await window.MistAssetLibrary.choose(owner);
       if (!image) return;
       keep = image;
@@ -329,11 +338,14 @@
       file.value = '';
       status.textContent = 'Ilustração selecionada.';
     }));
-    if (source) artFields.append(button(doc, 'Remover ilustração', () => { keep = ''; art.value = ''; file.value = ''; }));
+    if (source) actions.append(button(doc, 'Remover ilustração', () => { keep = ''; art.value = ''; file.value = ''; }));
+    artFields.append(actions);
     const submit = node(doc, 'button', 'Salvar tema');
+    submit.type = 'submit';
+    submit.dataset.variant = 'primary';
     const status = node(doc, 'p', '', 'mist-story-feedback');
     status.setAttribute('role', 'status');
-    form.append(field(doc, 'Nome do tema', name), field(doc, 'Descrição', description), artFields, submit, status);
+    form.append(field(doc, 'Nome do tema', name), field(doc, 'Descrição', description), artFields, status, submit);
     form.onsubmit = async event => {
       event.preventDefault();
       if (!name.value.trim()) { name.focus(); return; }
@@ -368,6 +380,6 @@
     return form;
   }
 
-  globalThis.mistControls = Object.freeze({ node, button, input, select, field, trackingCard, storyForm, tagCard,
+  globalThis.mistControls = Object.freeze({ node, button, input, select, field, dialogFooter, trackingCard, storyForm, tagCard,
     storyThemeCard, storyThemeForm, retireThemeForm, fitStoryTitles });
 })();

@@ -1001,12 +1001,12 @@ function commitHeroStory(graph) {
   notifyHeroStory();
 }
 
-function heroStoryModal(title, content, actions = []) {
+function heroStoryModal(title, content, actions = [], submit) {
   const heading = storyUI.node(document, 'h2', title);
   heading.id = 'hero-story-dialog-title';
   heading.tabIndex = -1;
-  const footer = storyUI.node(document, 'footer', '', 'mist-controls mist-story-footer');
-  footer.append(...actions, storyUI.button(document, 'Fechar', () => heroStoryDialog.close()));
+  const footer = storyUI.dialogFooter(document, ...actions, storyUI.button(document, 'Fechar', () => heroStoryDialog.close()));
+  if (submit) footer.append(submit);
   heroStoryDialog.replaceChildren(heading, ...content, footer);
   heroStoryDialog.scrollTop = 0;
   if (!heroStoryDialog.open) heroStoryDialog.showModal();
@@ -1019,15 +1019,18 @@ function editHeroStoryTheme(id, anchorId) {
   const theme = graph.scene.elements.find(item => item.id === id);
   const anchor = graph.scene.tags.find(tag => tag.id === anchorId);
   const title = theme && heroStory.themeTitle(graph.scene, theme);
-  heroStoryModal(theme ? 'Editar Tema de História' : 'Novo Tema de História',
-    [storyUI.storyThemeForm(document, { ...theme, name: title?.name || anchor?.name || theme?.name }, values => {
-      if (theme) {
-        Object.assign(theme, values);
-        if (title) title.name = values.name;
-      } else heroStory.createStoryTheme(graph.scene, graph.hero.id, values, anchor);
-      commitHeroStory(graph);
-      heroStoryDialog.close();
-    })]);
+  const form = storyUI.storyThemeForm(document, { ...theme, name: title?.name || anchor?.name || theme?.name }, values => {
+    if (theme) {
+      Object.assign(theme, values);
+      if (title) title.name = values.name;
+    } else heroStory.createStoryTheme(graph.scene, graph.hero.id, values, anchor);
+    commitHeroStory(graph);
+    heroStoryDialog.close();
+  });
+  form.id = 'hero-story-theme-form';
+  const submit = form.querySelector('button[type=submit]');
+  submit.setAttribute('form', form.id);
+  heroStoryModal(theme ? 'Editar Tema de História' : 'Novo Tema de História', [form], [], submit);
 }
 
 function resolveHeroStoryTheme(graph, theme) {

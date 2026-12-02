@@ -2,6 +2,7 @@
   const ui = window.mistControls;
   const growth = window.mistGrowth;
   const dialog = ui.node(document, 'dialog', '', 'mist-story-dialog mist-growth-dialog');
+  dialog.setAttribute('aria-labelledby', 'mist-growth-title');
   const el = (tag, text) => ui.node(document, tag, text);
   const button = (label, action) => ui.button(document, label, action);
   const input = (label, value, multi) => ui.input(document, label, value, multi);
@@ -12,12 +13,12 @@
 
   function open({ snapshot, apply, fellowship = false }) {
     const title = el('h2', fellowship ? 'Tema da Comitiva' : 'Desenvolvimento do Herói');
-    const content = el('div');
-    const error = el('p');
+    title.id = 'mist-growth-title';
+    const content = ui.node(document, 'div', '', 'mist-form');
+    const error = ui.node(document, 'p', '', 'mist-story-feedback');
     error.setAttribute('role', 'status');
     const close = button('Fechar', () => dialog.close());
-    dialog.replaceChildren(title, content, error, close);
-    if (!dialog.open) dialog.showModal();
+    dialog.replaceChildren(title, content, error, ui.dialogFooter(document, close));
     let currentTheme;
     function update(operation, confirmation) {
       return () => {
@@ -41,16 +42,24 @@
       const theme = themes.find(theme => theme.id === currentTheme);
       content.replaceChildren(field('Tema', chooser));
       if (!theme) return;
-      const form = el('div');
-      form.className = 'mist-form';
+      const form = ui.node(document, 'div', '', 'mist-form');
       const progress = theme.growth.progress || 0;
-      form.append(el('p', 'Melhoria ' + growth.count(theme, 'melhoria') + '/3 · Marcos ' + growth.count(theme, 'marco') +
-        '/3 · Abandono ' + growth.count(theme, 'abandono') + '/3 · Progressos disponíveis ' + progress));
+      const totals = ui.node(document, 'dl', '', 'mist-growth-progress');
+      for (const [label, value] of [['Melhoria', growth.count(theme, 'melhoria') + '/3'],
+        ['Marcos', growth.count(theme, 'marco') + '/3'], ['Abandono', growth.count(theme, 'abandono') + '/3'],
+        ['Progressos disponíveis', String(progress)]]) {
+        const item = el('div');
+        item.append(el('dt', label), el('dd', value));
+        totals.append(item);
+      }
+      form.append(totals);
       const accelerated = theme.growth.newborn && growth.tags(theme).filter(tag => !tag.weak).length < 3;
       const newPower = input('Novo Rótulo de Poder');
       if (accelerated) form.append(field('Novo Rótulo de Poder do Tema nascente', newPower));
-      form.append(button(accelerated ? 'Adquirir Rótulo de Poder' : 'Marcar Melhoria',
-        update(next => growth.improve(next, theme.id, newPower.value))));
+      const improve = button(accelerated ? 'Adquirir Rótulo de Poder' : 'Marcar Melhoria',
+        update(next => growth.improve(next, theme.id, newPower.value)));
+      improve.dataset.variant = 'primary';
+      form.append(improve);
       if (progress) {
         const options = [['poder', 'Novo Rótulo de Poder'], ['fraqueza', 'Novo Rótulo de Fraqueza'],
           ['removerFraqueza', 'Remover Fraqueza'], ['especial', 'Progresso Especial'],
@@ -81,14 +90,14 @@
       }
 
       if (theme.growth.special?.length) {
-        const panel = el('details');
+        const panel = ui.node(document, 'details', '', 'mist-form-section');
         panel.append(el('summary', 'Progressos Especiais'));
         for (const special of theme.growth.special) panel.append(el('p',
           [special.name, special.description, special.uses].filter(Boolean).join(' · ')));
         form.append(panel);
       }
       if (!fellowship) {
-        const lifecycle = el('details');
+        const lifecycle = ui.node(document, 'details', '', 'mist-form-section');
         lifecycle.append(el('summary', 'Evolução e substituição'));
         if (growth.count(theme, 'marco') === 3) lifecycle.append(el('p', 'Este Tema está pronto para evoluir.'));
         if (growth.count(theme, 'abandono') === 3) lifecycle.append(el('p', 'Este Tema está pronto para ser substituído.'));
@@ -115,7 +124,7 @@
 
       const history = growth.existing(data);
       if (!fellowship) for (const entry of (history.realizations || []).filter(item => item.status === 'pendente')) {
-        const panel = el('details');
+        const panel = ui.node(document, 'details', '', 'mist-form-section');
         panel.append(el('summary', 'Momento de Realização pendente'));
         const choice = select('Realização', growth.realizations.map(value => [value, value]), growth.realizations[0]);
         const name = input('Nome da Quintessência');
@@ -135,7 +144,7 @@
         form.append(panel);
       }
       if (history.history?.length) {
-        const past = el('details');
+        const past = ui.node(document, 'details', '', 'mist-form-section');
         past.append(el('summary', 'Histórico de desenvolvimento'));
         for (const entry of [...history.history].reverse()) {
           past.append(el('p', [entry.operation, entry.previous?.fields.titulo, entry.choice, entry.name].filter(Boolean).join(' · ')));
@@ -145,6 +154,8 @@
       content.append(form);
     }
     draw();
+    if (!dialog.open) dialog.showModal();
+    content.querySelector('select')?.focus({ preventScroll: true });
   }
 
   window.MistGrowthUI = Object.freeze({ open });

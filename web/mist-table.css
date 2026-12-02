@@ -95,6 +95,32 @@
 .mist-story-dialog [data-variant=primary]:enabled:hover { background: #694f33; }
 .mist-story-footer { justify-content: flex-end; padding-top: 10px; border-top: 1px solid #5e4d38; }
 .mist-story-footer > :first-child:not(:last-child) { margin-inline-end: auto; }
+.mist-story-dialog .mist-form-section {
+  min-width: 0; padding: 9px 10px; border: 1px solid #5e4d38;
+  border-radius: 5px; background: #322a22;
+}
+.mist-story-dialog .mist-form-section > summary {
+  color: #edcf9d; font-weight: 600; cursor: pointer;
+}
+.mist-story-dialog .mist-form-section > label {
+  display: grid; gap: 4px; margin-block: 8px;
+}
+.mist-story-dialog .mist-form-section > label:has(> input[type=checkbox]) {
+  display: flex; align-items: center; gap: 6px;
+}
+.mist-theme-art-settings {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 8px;
+}
+.mist-theme-art-settings > label { display: grid; gap: 4px; min-width: 0; }
+.mist-story-theme-form > button[type=submit] { justify-self: end; }
+.mist-growth-progress {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.mist-growth-progress > div { padding: 6px 8px; border: 1px solid #5e4d38; border-radius: 5px; }
+.mist-growth-progress dt { color: #d6bd98; font-size: 12px; }
+.mist-growth-progress dd { margin: 2px 0 0; color: #f4ddaf; font-size: 16px; font-weight: 650; }
+.mist-growth-dialog .mist-form > button { justify-self: start; }
 .mist-backpack-empty { margin: 0; color: #d6bd98; }
 @media print {
   .mist-card { print-color-adjust: exact; -webkit-print-color-adjust: exact; }

@@ -346,6 +346,44 @@ try {
   await size(1440,1000);
   console.log('OK Mochila');
 
+  const originalHero = await evaluate(() => {
+    const editor = document.getElementById('herois').contentWindow;
+    const doc = editor.document;
+    [...doc.querySelectorAll('#hero-story-themes button')].find(button => button.textContent === 'Adicionar Tema de História').click();
+    const dialog = doc.querySelector('.mist-story-dialog');
+    const name = dialog.querySelector('[aria-label="Nome do tema"]');
+    const form = dialog.querySelector('form');
+    const submit = dialog.querySelector('footer [type=submit]');
+    if (!dialog.open || doc.activeElement !== name || submit?.form !== form ||
+        editor.getComputedStyle(name).backgroundColor !== editor.getComputedStyle(dialog.querySelector('footer [type=button]')).backgroundColor ||
+        editor.getComputedStyle(submit).backgroundColor === editor.getComputedStyle(name).backgroundColor) {
+      throw Error('O Tema de História não abriu com campos, ação principal e rodapé compartilhados');
+    }
+    return editor.sheetSnapshot.snapshot();
+  });
+  await screenshot('novo-tema-de-historia.png');
+  await size(390,844,true);
+  await until(() => evaluate(() => document.getElementById('herois').contentWindow.innerWidth <= 390), 'A ficha não se adaptou à tela estreita');
+  await evaluate(() => {
+    const doc = document.getElementById('herois').contentDocument;
+    const dialog = doc.querySelector('.mist-story-dialog');
+    dialog.querySelector('details').open = true;
+    if (dialog.scrollWidth > dialog.clientWidth + 1) throw Error('Os controles da ilustração vazaram do diálogo');
+  });
+  await screenshot('tema-de-historia-ilustracao-mobile.png');
+  await evaluate(original => {
+    const editor = document.getElementById('herois').contentWindow;
+    const dialog = editor.document.querySelector('.mist-story-dialog');
+    dialog.querySelector('[aria-label="Nome do tema"]').value = 'Tema de teste';
+    dialog.querySelector('footer [type=submit]').click();
+    if (dialog.open || !editor.document.querySelector('#hero-story-themes').textContent.includes('Tema de teste')) {
+      throw Error('O botão do rodapé não salvou o Tema');
+    }
+    editor.sheetSnapshot.restore(original);
+  }, originalHero);
+  await size(1440,1000);
+  console.log('OK diálogo de Tema de História');
+
   for (const [kind, name] of [['herois', 'Herói para excluir'], ['agressores', 'Desafio para excluir']]) {
     await evaluate(async (kind, name) => {
       document.getElementById('tab-' + kind).click();
@@ -986,10 +1024,28 @@ try {
   await until(() => evaluate(() => document.querySelector('.mist-growth-dialog')?.open), 'Assistente de desenvolvimento indisponível');
   await evaluate(() => {
     const growth = document.querySelector('.mist-growth-dialog');
+    const theme = growth.querySelector('select');
+    if (document.activeElement !== theme || growth.querySelectorAll('.mist-growth-progress dd').length !== 4 ||
+        getComputedStyle(theme).backgroundColor !== getComputedStyle(growth.querySelector('footer button')).backgroundColor) {
+      throw Error('O Desenvolvimento do Herói não abriu com estilo compartilhado e foco no Tema');
+    }
+  });
+  await screenshot('desenvolvimento-heroi.png');
+  await size(390,844,true);
+  await evaluate(() => {
+    const growth = document.querySelector('.mist-growth-dialog');
+    const lifecycle = [...growth.querySelectorAll('details')].find(panel => panel.querySelector('summary').textContent === 'Evolução e substituição');
+    lifecycle.open = true;
+    if (growth.scrollWidth > growth.clientWidth + 1) throw Error('Desenvolvimento do Herói tem rolagem horizontal');
+  });
+  await screenshot('desenvolvimento-heroi-mobile.png');
+  await size(1440,1000);
+  await evaluate(() => {
+    const growth = document.querySelector('.mist-growth-dialog');
     for (let mark = 0; mark < 3; mark++) press(growth,'Marcar Melhoria');
   });
-  assert.match(await evaluate(() => document.querySelector('.mist-growth-dialog').textContent), /Progressos disponíveis 1/);
-  await screenshot('desenvolvimento-heroi.png');
+  assert.equal(await evaluate(() => [...document.querySelectorAll('.mist-growth-progress dt')]
+    .find(label => label.textContent === 'Progressos disponíveis').nextElementSibling.textContent), '1');
   await evaluate(() => press(document.querySelector('.mist-growth-dialog'),'Fechar'));
   if (process.env.MIST_PREVIEWS) {
     const demo = await evaluate(() => {
