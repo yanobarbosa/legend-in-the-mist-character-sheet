@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 
 export async function checkSessions({ host, createGuest, until, screenshot }) {
   const initialize = async client => {
-    await until(() => client.evaluate(() => window.sheetAccount && !document.getElementById('cloud-status').textContent.includes('Conectando')),
+    await until(() => client.evaluate(() => window.sheetAccount && document.getElementById('cloud-status').textContent === ''),
       'Firebase não inicializou no cliente');
     await client.evaluate(() => {
       window.get = id => document.getElementById(id);

@@ -1041,6 +1041,10 @@ saveForm.addEventListener('submit', async event => {
 
 window.sheetAccount = {
   canSave: () => Boolean(user && store),
+  async flushDraft() {
+    if (busy || editing?.syncing) throw new Error('Aguarde a operação atual.');
+    if (editing) await captureDraft();
+  },
   assetOwner: () => user?.uid || '',
   artRecords: owner => owner && owner === user?.uid ? listDrafts(owner).then(records =>
     records.map(record => ({ name: record.name || 'Rascunho da conta', data: JSON.parse(record.sheet) }))) : [],
@@ -1173,18 +1177,28 @@ submit('cloud-join', async (values, _, form) => {
 readFragment();
 window.addEventListener('hashchange', followFragment);
 
-try {
-  const cloud = await import('./campaign-store.js');
-  auth = await import('https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js');
-  store = await cloud.connect();
-  auth.onAuthStateChanged(store.auth, next => void onAccount(next), error => status(message(error), true));
-  if (pendingShare) {
-    await store.auth.authStateReady();
-    await action(openSharedSheet);
+async function connectAccount() {
+  status('Conectando ao Firebase…');
+  try {
+    const cloud = await import('./campaign-store.js');
+    auth = await import('https://www.gstatic.com/firebasejs/12.11.0/firebase-auth.js');
+    store = await cloud.connect();
+    auth.onAuthStateChanged(store.auth, next => void onAccount(next), error => status(message(error), true));
+    if (pendingShare) {
+      await store.auth.authStateReady();
+      await action(openSharedSheet);
+    }
+  } catch (error) {
+    status('Campanhas indisponíveis. O editor local continua disponível.', true);
+    console.warn(error);
+  } finally {
+    notifyAccount();
   }
-} catch (error) {
-  status('Campanhas indisponíveis. O editor local continua disponível.', true);
-  console.warn(error);
-} finally {
+}
+
+if (navigator.onLine) void connectAccount();
+else {
+  status('Sem conexão. O editor local continua disponível.', true);
   notifyAccount();
+  window.addEventListener('online', connectAccount, { once: true });
 }

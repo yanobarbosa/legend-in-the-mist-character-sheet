@@ -46,6 +46,8 @@ Na própria ficha de Herói, **Rótulos da mochila** abre a edição dos detalhe
 
 Use a aba **Desafios** e o painel **Cartas do Desafio** para criar cartas vinculadas à mesma identidade ou cartas independentes. Cartas vinculadas compartilham Limites, rótulos, condições e progresso. Cada carta tem seus próprios papéis, modelo, arte, características e ameaças. Use **Ver todas as cartas** para visualizar o conjunto.
 
+Use **Remover** na linha da carta e confirme. Ao remover a última, o editor deixa uma carta em branco no Desafio. Salve a ficha para guardar a alteração.
+
 Preencha **Cena, encontro ou aventura** para localizar fichas da mesma sessão na biblioteca. **Exportar grupo em JSON** e **Imprimir / PDF** permitem escolher cartas da ficha aberta, da cena ou dos resultados da biblioteca. A impressão usa as dimensões configuradas em **Impressão e layout** e pode distribuir o conteúdo por várias páginas.
 
 A importação abre automaticamente os JSONs anteriores de Agressores como Desafios no esquema v2. Salve a ficha para gravar o formato novo na biblioteca. Os campos de estado de jogo anteriores são mantidos.
@@ -59,6 +61,8 @@ O armazenamento local usa Blobs e deduplica os arquivos pelo conteúdo. Fichas, 
 ## Sincronização de fichas
 
 Abra **Biblioteca** para ver as fichas do tipo selecionado e filtrar por dispositivo ou conta. As pendências aparecem junto da ficha correspondente. Um **Rascunho local** é recuperável neste dispositivo. Use **Salvar no dispositivo** para incluí-lo na biblioteca ou atualizar uma ficha local que tenha **Alterações por salvar**.
+
+Nas fichas salvas localmente, use **Excluir do dispositivo** e confirme pelo nome. Se a ficha estiver aberta, ela fica como rascunho. Uma eventual cópia na conta continua disponível.
 
 Use **Enviar à nuvem** em uma ficha salva no dispositivo para criar a versão da conta. O primeiro envio pede uma confirmação. Depois, **Abrir versão da conta** recupera a ficha da conta a partir da cópia local. A biblioteca conserva a cópia deste dispositivo.
 
@@ -111,13 +115,18 @@ Abra [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
 Com os emuladores ativos, rode `node scripts/check-rules.mjs` para verificar as permissões usando quatro contas fictícias.
 
-Rode `node --test scripts/mist-rules.test.mjs scripts/mist-play.test.mjs desktop/google-signin.test.cjs` para teste de regras da Mesa, desenvolvimento e login do desktop. Depois do build, `node scripts/check-table.mjs` testa os fluxos da Mesa no Chromium com um perfil temporário. A variável `MIST_PREVIEWS` aponta para uma pasta existente onde o teste grava as prévias.
+Rode `node --test scripts/mist-rules.test.mjs scripts/mist-play.test.mjs desktop/google-signin.test.cjs` para testar as regras da Mesa, o desenvolvimento e o retorno do login Google no desktop.
 
-Para testar sessões com dois navegadores isolados, use apenas o projeto de demonstração emulado.
+### Validação conjunta do navegador e do desktop
+
+As duas versões carregam a mesma interface. Antes de concluir uma mudança, rode `node scripts/check-parity.mjs` com Chromium e as dependências de `desktop/` instalados. O comando gera um build, executa os mesmos fluxos em perfis descartáveis e compara os controles e as medidas do layout em 1440 e 390 px. Também testa a reabertura offline e a atualização com edições em rascunho. Defina `MIST_PREVIEWS` para gravar as capturas de cada versão em pastas separadas.
+
+Para testar campanhas e sessões, rode a mesma verificação com contas fictícias no projeto emulado.
 
 ```bash
+node scripts/build.mjs
 MIST_CHECK_SESSIONS=1 firebase emulators:exec --only auth,firestore,hosting \
-  --project demo-legend-in-the-mist 'node scripts/check-table.mjs http://127.0.0.1:5000/'
+  --project demo-legend-in-the-mist 'node scripts/check-parity.mjs http://127.0.0.1:5000/'
 ```
 
 ## Publicar
@@ -137,19 +146,19 @@ firebase hosting:channel:deploy interface --project legend-mist-fichas --expires
 npm --prefix desktop start -- --preview-url=https://ENDERECO-RETORNADO.web.app/
 ```
 
-No aplicativo instalado, passe o mesmo argumento `--preview-url=...` ao executável. O canal usa um perfil desktop separado. O Firestore e as contas pertencem ao mesmo projeto Firebase.
+No aplicativo instalado, passe o mesmo argumento `--preview-url=...` ao executável. Abra o mesmo endereço no navegador para conferir a mesma versão. O canal usa um perfil desktop separado. O Firestore e as contas pertencem ao mesmo projeto Firebase.
 
 ## Aplicativo desktop
 
-O aplicativo desktop abre em janela própria e usa o mesmo editor, layout e fluxos do navegador. O primeiro acesso exige conexão. Depois de carregar o editor, as funções locais podem ser usadas offline com o cache do aplicativo. Os dados locais do desktop ficam em um perfil próprio. Use a sincronização da conta ou transfira fichas locais por JSON para levá-las entre o navegador e o desktop.
+O aplicativo desktop abre em janela própria e usa o mesmo editor, layout e fluxos do navegador. O primeiro acesso exige conexão. Depois de carregar o editor, as funções locais podem ser usadas offline com o cache do aplicativo. Em ambos, **Atualizar app** aparece quando há um build novo disponível e guarda os rascunhos antes de recarregar. Os dados locais do desktop ficam em um perfil próprio. Use a sincronização da conta ou transfira fichas locais por JSON para levá-las entre o navegador e o desktop.
 
-Os instaladores de 64 bits são gerados em `desktop/release/`.
+Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.3.1. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
 
-- **Windows:** abra `Legend-in-the-Mist-Setup-1.3.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
-- **Arch e CachyOS:** instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.3.0-x86_64.pkg.tar.zst`.
-- **Debian e Ubuntu:** instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.3.0-amd64.deb`.
+- No **Windows**, abra `Legend-in-the-Mist-Setup-1.3.1-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
+- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.3.1-x86_64.pkg.tar.zst`.
+- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.3.1-amd64.deb`.
 
-O atalho **Ctrl+Shift+O** também abre o link copiado no desktop. Pressione **Alt** para exibir o menu nativo no Linux ou no Windows.
+O atalho **Alt+Shift+O** abre a caixa **Abrir link** no navegador e no desktop. No desktop, **Ctrl+Shift+O** também abre o link já copiado. Pressione **Alt** para exibir o menu nativo no Linux ou no Windows.
 
 Para reproduzir os instaladores com Node.js 22.12 ou superior:
 
@@ -159,7 +168,7 @@ npm --prefix desktop run pack:linux
 npm --prefix desktop run pack:windows
 ```
 
-Em desenvolvimento, execute `npm --prefix desktop start` após instalar as dependências.
+Em desenvolvimento, execute `npm --prefix desktop start` após instalar as dependências. Para abrir o Hosting emulado no Electron de desenvolvimento, use `npm --prefix desktop start -- --local-editor-url=http://127.0.0.1:5000/`.
 
 ## Instalação pelo navegador
 

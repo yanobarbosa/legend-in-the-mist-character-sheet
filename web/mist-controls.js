@@ -152,6 +152,7 @@
       form.append(field(doc, label, fields[key]));
     }
     fields.name.required = true;
+    fields.name.autofocus = true;
     const flags = {};
     const checks = node(doc, 'div', '', 'mist-controls');
     for (const [key, label] of Object.entries({
@@ -161,9 +162,13 @@
       checkbox.type = 'checkbox';
       checkbox.checked = record[key];
       flags[key] = checkbox;
-      checks.append(field(doc, label, checkbox));
+      const option = node(doc, 'label');
+      option.append(checkbox, label);
+      checks.append(option);
     }
     const submit = node(doc, 'button', 'Salvar rótulo');
+    submit.type = 'submit';
+    submit.dataset.variant = 'primary';
     form.append(checks, submit);
     form.onsubmit = event => {
       event.preventDefault();

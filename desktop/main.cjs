@@ -7,7 +7,9 @@ const { desktopGoogleSignIn } = require('./google-signin.cjs');
 const productName = 'Legend in the Mist';
 const stableHome = new URL('https://legend-mist-fichas.web.app/');
 const hasPreview = app.commandLine.hasSwitch('preview-url');
-const home = hasPreview ? previewHome(app.commandLine.getSwitchValue('preview-url')) : stableHome;
+const localEditor = !app.isPackaged && app.commandLine.hasSwitch('local-editor-url');
+const home = localEditor ? localHome(app.commandLine.getSwitchValue('local-editor-url')) :
+  hasPreview ? previewHome(app.commandLine.getSwitchValue('preview-url')) : stableHome;
 const offlinePage = path.join(__dirname, 'offline.html');
 const offlineUrl = pathToFileURL(offlinePage).href;
 const webPreferences = {
@@ -24,6 +26,15 @@ function previewHome(value) {
     const url = new URL(value);
     if (url.protocol === 'https:' && /^legend-mist-fichas--interface-[a-z0-9]+\.web\.app$/.test(url.hostname) &&
         url.pathname === '/' && !url.port && !url.username && !url.password && !url.search && !url.hash) return url;
+  } catch {}
+  return null;
+}
+
+function localHome(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'http:' && url.hostname === '127.0.0.1' && url.port &&
+        url.pathname === '/' && !url.username && !url.password && !url.search && !url.hash) return url;
   } catch {}
   return null;
 }
@@ -161,7 +172,7 @@ function createWindow() {
 
   const contents = appWindow.webContents;
   contents.on('will-navigate', event => {
-    if (contents.getURL() === offlineUrl && event.url === stableHome.href && hasPreview) {
+    if (contents.getURL() === offlineUrl && event.url === stableHome.href && (hasPreview || localEditor)) {
       event.preventDefault();
       void appWindow.loadURL(home.href).catch(() => {});
       return;
@@ -176,6 +187,17 @@ function createWindow() {
       linkReady.delete(contents);
       googleAttempt?.cancel();
     }
+  });
+  contents.on('will-prevent-unload', event => {
+    const choice = dialog.showMessageBoxSync(appWindow, {
+      type: 'question',
+      title: productName,
+      message: 'Há alterações por guardar. Deseja sair mesmo assim?',
+      buttons: ['Continuar no app', 'Sair'],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (choice === 1) event.preventDefault();
   });
 
   // The sheet editors create their print document in an empty child window.
@@ -206,14 +228,15 @@ function createWindow() {
 app.setName(productName);
 app.setAppUserModelId('app.web.legend-mist-fichas');
 app.enableSandbox();
-if (home && hasPreview) {
-  const previewProfile = path.join(app.getPath('userData'), 'previews', home.hostname);
+if (home && (hasPreview || localEditor)) {
+  const previewProfile = path.join(app.getPath('userData'), 'previews', localEditor ? 'emuladores' : home.hostname);
   mkdirSync(previewProfile, { recursive: true });
   app.setPath('userData', previewProfile);
 }
 
 if (!home) {
-  dialog.showErrorBox(productName, 'Use a URL HTTPS do canal interface do Firebase em --preview-url.');
+  dialog.showErrorBox(productName, localEditor ? 'Use um endereço HTTP de teste em 127.0.0.1 com porta.' :
+    'Use a URL HTTPS do canal interface do Firebase em --preview-url.');
   app.exit(1);
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();

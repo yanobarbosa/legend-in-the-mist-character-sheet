@@ -1309,6 +1309,10 @@
 
   window.mistTable = Object.freeze({
     openCampaign: openTable,
+    async flushScene() {
+      await saver;
+      if (dirty) await save();
+    },
     assetOwner: () => campaign?.owner || '',
     async artRecords(owner) {
       return (await savedScenes())

@@ -3,9 +3,15 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 
 let server;
+let generation = 1;
 let url = process.argv[2];
+if (process.env.MIST_CHECK_SESSIONS && !/^http:\/\/(127\.0\.0\.1|localhost):\d+\/$/.test(url || '')) {
+  throw Error('Use o Hosting local do projeto demo-legend-in-the-mist para testar sessões.');
+}
 if (!url) {
   server = createServer(async (request, response) => {
     const pathname = new URL(request.url, 'http://localhost').pathname.slice(1);
@@ -14,7 +20,7 @@ if (!url) {
       response.writeHead(404).end();
       return;
     }
-    const file = await readFile('dist/' + filename).catch(() => null);
+    let file = await readFile('dist/' + filename).catch(() => null);
     if (!file) {
       response.writeHead(404).end();
       return;
@@ -22,53 +28,88 @@ if (!url) {
     const type = filename.endsWith('.html') ? 'text/html; charset=utf-8' :
       filename.endsWith('.js') ? 'text/javascript; charset=utf-8' :
       filename.endsWith('.css') ? 'text/css' : 'application/octet-stream';
-    response.writeHead(200, {'Content-Type':type}).end(file);
+    if (generation > 1 && filename === 'sw.js') {
+      file = file.toString().replace(/(cacheName = cachePrefix \+ ')[a-f0-9]+/, '$1parity-' + generation);
+    }
+    if (generation > 1 && filename === 'index.html') {
+      file = file.toString().replace('<head>', `<head><meta name="test-build" content="${generation}">`);
+    }
+    response.writeHead(200, {'Content-Type':type, 'Cache-Control':'no-cache'}).end(file);
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   url = 'http://127.0.0.1:' + server.address().port + '/';
 }
-const profile = await mkdtemp('/tmp/lim-chromium-');
 const desktop = process.env.MIST_DESKTOP;
-const browser = spawn(desktop || process.env.MIST_BROWSER || 'chromium', [
-  '--headless', '--disable-gpu', '--remote-debugging-port=0', '--no-first-run', '--user-data-dir=' + profile,
-  ...(desktop ? ['--preview-url=' + url] : []),
-], { stdio: ['ignore', 'ignore', 'pipe'] });
-let debugEndpoint;
-browser.stderr.setEncoding('utf8');
-browser.stderr.on('data', chunk => {
-  const endpoint = chunk.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\w-]+)/)?.[1];
-  if (endpoint) debugEndpoint = endpoint;
-});
-let seq = 0;
-let socket;
-const pending = new Map();
+const development = desktop && process.env.MIST_DESKTOP_DEV;
+const desktopArgs = development ? [resolve('desktop'), '--local-editor-url=' + url] :
+  desktop && url.includes('--interface-') ? ['--preview-url=' + url] : [];
+const chromium = process.env.MIST_BROWSER || 'chromium';
 const runtimeErrors = [];
-const endTimer = setTimeout(() => browser.kill(), 55000);
-async function connect() {
-  const address = await until(() => debugEndpoint, 'A porta local de automação não abriu.');
+const cleanups = [];
+async function startBrowser(executable, args = [], native = false) {
+  const profile = await mkdtemp(join(tmpdir(), 'lim-chromium-'));
+  const env = { ...process.env };
+  if (native) {
+    delete env.ELECTRON_RUN_AS_NODE;
+    env.XDG_CONFIG_HOME = profile;
+    env.APPDATA = profile;
+  }
+  const browser = spawn(executable, [
+    ...args,
+    '--headless', '--disable-gpu', '--remote-debugging-port=0', '--no-first-run', '--user-data-dir=' + profile,
+  ], { stdio: ['ignore', 'ignore', 'pipe'], env });
+  let socket;
+  let debugEndpoint;
+  let stderr = '';
+  const endTimer = setTimeout(() => browser.kill(), 90000);
+  cleanups.push(async () => {
+    socket?.close();
+    clearTimeout(endTimer);
+    if (browser.exitCode === null && !browser.signalCode) {
+      const closed = once(browser, 'exit');
+      browser.kill();
+      await closed;
+    }
+    await rm(profile, { recursive: true, force: true, maxRetries: 4, retryDelay: 100 });
+  });
+  browser.stderr.setEncoding('utf8');
+  browser.stderr.on('data', chunk => {
+    stderr = (stderr + chunk).slice(-4000);
+    debugEndpoint ||= stderr.match(/DevTools listening on (ws:\/\/127\.0\.0\.1:\d+\/devtools\/browser\/[\w-]+)\s/)?.[1];
+  });
+  const address = await until(() => {
+    if (browser.exitCode !== null || browser.signalCode) {
+      throw Error(`O processo de ${executable} encerrou antes de abrir a janela.`);
+    }
+    return debugEndpoint;
+  }, `A porta de automação de ${executable} não abriu.`, 150).catch(error => {
+    throw Error(error.message + '\n' + stderr);
+  });
   socket = new WebSocket(address);
+  await once(socket, 'open');
+  let seq = 0;
+  const pending = new Map();
   socket.addEventListener('message', event => {
     const response = JSON.parse(event.data);
     if (response.method === 'Runtime.exceptionThrown') runtimeErrors.push(response.params.exceptionDetails);
     pending.get(response.id)?.(response);
     pending.delete(response.id);
   });
-  await once(socket, 'open');
-}
-function send(method, params = {}, sessionId) {
-  return new Promise((resolve, reject) => {
-    const id = ++seq;
-    const deadline = setTimeout(() => reject(Error('DevTools não respondeu a ' + method)), 7000);
-    pending.set(id, response => {
-      clearTimeout(deadline);
-      if (response.error) reject(Error(method + ': ' + response.error.message));
-      else resolve(response.result);
+  return function send(method, params = {}, sessionId) {
+    return new Promise((resolve, reject) => {
+      const id = ++seq;
+      const deadline = setTimeout(() => reject(Error('DevTools não respondeu a ' + method)), 7000);
+      pending.set(id, response => {
+        clearTimeout(deadline);
+        if (response.error) reject(Error(method + ': ' + response.error.message));
+        else resolve(response.result);
+      });
+      socket.send(JSON.stringify({id, method, params, sessionId}));
     });
-    socket.send(JSON.stringify({id, method, params, sessionId}));
-  });
+  };
 }
-async function attach(targetId) {
+async function attach(send, targetId) {
   const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
   const call=(method,params)=>send(method,params,sessionId);
   const evaluate=async (task,...args)=>{
@@ -83,23 +124,25 @@ async function attach(targetId) {
   return {call,evaluate};
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-async function until(task,label) {
-  for(let i=0;i<60;i++) {
+async function until(task,label,attempts=60) {
+  for(let i=0;i<attempts;i++) {
     const value=await task();
     if(value) return value;
     await wait(100);
   }
   throw Error(label);
 }
-try {
-  await connect();
+function desktopTarget(send) {
   const origin = new URL(url).origin;
-  const {targetId}=desktop ? await until(async()=>{
-    const {targetInfos}=await send('Target.getTargets');
-    return targetInfos.find(target=>target.type==='page' && target.url.startsWith(origin));
-  },'A janela desktop não conseguiu carregar o canal de teste.')
-    : await send('Target.createTarget',{url:'about:blank'});
-  const {call,evaluate}=await attach(targetId);
+  return until(async () => {
+    const { targetInfos } = await send('Target.getTargets');
+    return targetInfos.find(target => target.type === 'page' && target.url.startsWith(origin));
+  }, 'A janela desktop não conseguiu carregar o editor de teste.');
+}
+try {
+  const send = await startBrowser(desktop || chromium, desktopArgs, Boolean(desktop));
+  const { targetId } = desktop ? await desktopTarget(send) : await send('Target.createTarget',{url:'about:blank'});
+  const {call,evaluate}=await attach(send, targetId);
 
 
 
@@ -120,17 +163,313 @@ try {
   }).catch(error=>{ if(/Inspected target navigated|context/i.test(error.message)) return false; throw error; }),
   'Aplicativo não inicializou: '+JSON.stringify(runtimeErrors));
   await ready();
+  if (process.env.MIST_LAYOUT) {
+    await until(() => evaluate(() => Boolean(navigator.serviceWorker.controller && window.sheetAccount)),
+      'O editor não preparou o cache offline e os controles da conta');
+    await evaluate(() => {
+      const doc = document.getElementById('herois').contentDocument;
+      doc.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyO', altKey: true, shiftKey: true, bubbles: true }));
+      const link = document.getElementById('open-link-dialog');
+      if (!link.open || document.activeElement !== link.querySelector('input')) throw Error('Atalho de Abrir link não funcionou');
+      link.close();
+    });
+    await call('Network.enable');
+    const network = offline => call('Network.emulateNetworkConditions', {
+      offline, latency: 0, downloadThroughput: -1, uploadThroughput: -1,
+    });
+    await network(true);
+    await evaluate(() => { window.mistTestReloading = true; });
+    await call('Page.reload');
+    await ready();
+    assert.equal(await evaluate(() => navigator.onLine), false);
+    await network(false);
+    console.log('OK reabertura offline');
+
+    if (server) {
+      const before = await evaluate(() => document.getElementById('agressores').contentWindow.sheetSnapshot.snapshot());
+      generation++;
+      await evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
+      await until(() => evaluate(() => !document.getElementById('app-update').hidden), 'Nova versão não foi oferecida');
+      if (!desktop) {
+        const { targetId: secondId } = await send('Target.createTarget', { url });
+        const secondTab = await attach(send, secondId);
+        await until(() => secondTab.evaluate(() => Boolean(navigator.serviceWorker.controller)),
+          'A segunda aba do editor não abriu');
+        await evaluate(() => document.getElementById('app-update').click());
+        await until(() => evaluate(() => document.getElementById('app-update-status').textContent.includes('outras janelas')),
+          'Uma aba ainda aberta perdeu a versão ativa durante a atualização');
+        await send('Target.closeTarget', { targetId: secondId });
+        await until(async () => !(await send('Target.getTargets')).targetInfos.some(tab => tab.targetId === secondId),
+          'A segunda aba do editor não fechou');
+      }
+      await evaluate(() => {
+        const doc = document.getElementById('agressores').contentDocument;
+        const field = doc.getElementById('name');
+        field.value = 'Rascunho da atualização';
+        field.dispatchEvent(new Event('input'));
+        document.getElementById('app-update').click();
+      });
+      await until(async () => {
+        const state = await evaluate(() => ({
+          updated: document.querySelector('meta[name="test-build"]')?.content === '2',
+          error: document.getElementById('app-update-status')?.textContent,
+        })).catch(() => null);
+        if (state?.error) throw Error(state.error);
+        return state?.updated;
+      }, 'O editor ainda mostra a versão anterior');
+      await ready();
+      await evaluate(data => {
+        const editor = document.getElementById('agressores').contentWindow;
+        if (editor.sheetSnapshot.snapshot().shared.name !== 'Rascunho da atualização') throw Error('A atualização perdeu o rascunho');
+        editor.sheetSnapshot.restore(data);
+      }, before);
+      console.log('OK atualização com rascunho');
+    }
+
+    const layout = [];
+    const tableOpen = () => until(() => evaluate(() => document.querySelector('.mist-table').open), 'A Mesa não abriu');
+    for (const dimensions of [[1440, 1000, false], [390, 844, true]]) {
+      await size(...dimensions);
+      await evaluate(() => document.getElementById('open-mist-table').click());
+      await tableOpen();
+      const view = await evaluate(async () => {
+        const visibleButtons = (root, selector) => [...root.querySelectorAll(selector)]
+          .filter(node => node.getClientRects().length).map(node => node.textContent.trim());
+        const measure = (doc, selector) => {
+          const node = doc.querySelector(selector);
+          const box = node.getBoundingClientRect();
+          const style = doc.defaultView.getComputedStyle(node);
+          return { size: [box.width, box.height].map(Math.round), color: style.color, background: style.backgroundColor,
+            font: style.fontFamily, lineHeight: style.lineHeight };
+        };
+        const table = measure(document, '.mist-table-header');
+        const tableButton = measure(document, '.mist-table-header button');
+        document.querySelector('.mist-table').close();
+        const panels = {};
+        for (const kind of ['herois', 'agressores']) {
+          document.getElementById('tab-' + kind).click();
+          const frame = document.getElementById(kind);
+          const doc = frame.contentDocument;
+          await doc.fonts.ready;
+          const toolbar = measure(doc, '.editor-toolbar');
+          const buttons = visibleButtons(doc, '.editor-toolbar button');
+          doc.querySelector('[data-show-pane="controls"]').click();
+          const sidebar = measure(doc, '.editor-sidebar');
+          const controls = visibleButtons(doc, '.editor-sidebar button');
+          doc.querySelector('[data-show-pane="sheet"]').click();
+          frame.contentWindow.setPlayMode(true);
+          const playing = visibleButtons(doc, '.editor-toolbar button, .editor-sidebar button');
+          frame.contentWindow.setPlayMode(false);
+          if (playing.length) throw Error('Os controles do editor apareceram no modo de jogo');
+          panels[kind] = { toolbar, buttons, sidebar, controls };
+        }
+        document.getElementById('tab-herois').click();
+        return { navigation: visibleButtons(document, '#navigation button'), table, tableButton, panels };
+      });
+      layout.push(view);
+    }
+    await size(1440,1000);
+    await writeFile(process.env.MIST_LAYOUT, JSON.stringify(layout, null, 2));
+  }
   if (process.env.MIST_CHECK_SESSIONS) {
     const { checkSessions } = await import('./check-sessions.mjs');
+    const guestBrowser = desktop ? await startBrowser(chromium) : send;
+    let nativeGuest = Boolean(desktop);
     const createGuest = async () => {
-      const { browserContextId } = await send('Target.createBrowserContext');
-      const { targetId: guestTarget } = await send('Target.createTarget', { url: 'about:blank', browserContextId });
-      const guest = await attach(guestTarget);
+      if (nativeGuest) {
+        nativeGuest = false;
+        const electron = await startBrowser(desktop, desktopArgs, true);
+        const { targetId } = await desktopTarget(electron);
+        return attach(electron, targetId);
+      }
+      const { browserContextId } = await guestBrowser('Target.createBrowserContext');
+      const { targetId: guestTarget } = await guestBrowser('Target.createTarget', { url: 'about:blank', browserContextId });
+      const guest = await attach(guestBrowser, guestTarget);
       await guest.call('Page.navigate', { url });
       return guest;
     };
     await checkSessions({ host: { call, evaluate }, createGuest, until, screenshot });
   } else {
+  await evaluate(() => {
+    document.getElementById('herois').contentWindow.setPlayMode(true);
+  });
+  await until(() => evaluate(() => !document.getElementById('game-backpack').hidden), 'A Mochila não apareceu no modo de jogo');
+  await evaluate(() => document.getElementById('game-backpack').click());
+  await until(() => evaluate(() => {
+    const dialog = document.getElementById('herois').contentDocument.querySelector('.mist-story-dialog');
+    return dialog.open && dialog.textContent.includes('Nenhum rótulo na mochila.');
+  }), 'A Mochila vazia não abriu');
+  await screenshot('mochila-vazia.png');
+  await evaluate(() => {
+    const frame = document.getElementById('herois');
+    const doc = frame.contentDocument;
+    const dialog = doc.querySelector('.mist-story-dialog');
+    const find = label => [...dialog.querySelectorAll('button')].find(button => button.textContent === label);
+    const baseline = document.createElement('button');
+    const reference = document.querySelector('.mist-table-dialog');
+    reference.append(baseline);
+    const shared = getComputedStyle(baseline).backgroundColor;
+    reference.removeChild(baseline);
+    if (frame.contentWindow.getComputedStyle(find('Nova ação')).backgroundColor !== shared) {
+      throw Error('O painel da Mochila diverge dos controles de diálogo da Mesa');
+    }
+    find('Adicionar rótulo').click();
+    const name = dialog.querySelector('[aria-label="Nome"]');
+    if (doc.activeElement !== name || frame.contentWindow.getComputedStyle(name).backgroundColor !== shared) {
+      throw Error('O formulário da Mochila não abriu com foco e estilo compartilhado');
+    }
+  });
+  await size(390, 844, true);
+  await until(() => evaluate(() => document.getElementById('herois').contentWindow.innerWidth <= 390), 'A ficha não se adaptou à tela estreita');
+  await evaluate(() => {
+    const doc = document.getElementById('herois').contentDocument;
+    const dialog = doc.querySelector('.mist-story-dialog');
+    const footer = dialog.querySelector('footer');
+    if (dialog.scrollWidth > dialog.clientWidth + 1 || footer.scrollWidth > footer.clientWidth + 1) {
+      throw Error('O formulário da Mochila tem rolagem horizontal em tela estreita');
+    }
+  });
+  await screenshot('mochila-formulario-mobile.png');
+  await evaluate(() => {
+    const frame = document.getElementById('herois');
+    const dialog = frame.contentDocument.querySelector('.mist-story-dialog');
+    const form = dialog.querySelector('form');
+    form.querySelector('[aria-label="Nome"]').value = 'Lanterna de viagem';
+    [...form.querySelectorAll('label')].find(label => label.textContent === 'Uso único').querySelector('input').checked = true;
+    form.requestSubmit();
+    if (!dialog.textContent.includes('Lanterna de viagem') || !dialog.textContent.includes('Uso único')) {
+      throw Error('A Mochila perdeu um rótulo ao salvar');
+    }
+    [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Fechar').click();
+    frame.contentWindow.setPlayMode(false);
+  });
+  await size(1440,1000);
+  console.log('OK Mochila');
+
+  for (const [kind, name] of [['herois', 'Herói para excluir'], ['agressores', 'Desafio para excluir']]) {
+    await evaluate(async (kind, name) => {
+      document.getElementById('tab-' + kind).click();
+      const frame = document.getElementById(kind);
+      const editor = frame.contentWindow;
+      const data = editor.sheetSnapshot.snapshot();
+      if (kind === 'herois') data.fields.nome = name;
+      else data.shared.name = name;
+      editor.sheetSnapshot.restore(data);
+      await editor.sheetLibrary.saveCurrent();
+      window.testLocalDeletion = { editor, name, id: editor.sheetLibrary.currentId(), confirm: editor.confirm };
+      editor.confirm = message => {
+        testLocalDeletion.message = message;
+        return Boolean(testLocalDeletion.accept);
+      };
+      document.getElementById('sheet-library-source').value = kind === 'herois' ? 'local' : 'all';
+      frame.contentDocument.getElementById('open-sheet-library').click();
+    }, kind, name);
+    const clickRemove = (accountChanged = false) => evaluate(accountChanged => {
+      [...document.querySelectorAll('#sheet-library-items button')]
+        .find(button => button.textContent === 'Excluir do dispositivo').click();
+      if (accountChanged) document.dispatchEvent(new Event('sheetaccountchange'));
+    }, accountChanged);
+    await until(() => evaluate(() => document.querySelector('.sheet-library-remove')), 'A exclusão do dispositivo não apareceu na Biblioteca');
+    await clickRemove();
+    assert.equal(await evaluate(async () => testLocalDeletion.message.includes(testLocalDeletion.name) &&
+      Boolean(await testLocalDeletion.editor.sheetLibrary.load(testLocalDeletion.id))), true);
+    if (kind === 'herois') {
+      await evaluate(async () => {
+        const { editor, id } = testLocalDeletion;
+        const record = await editor.sheetLibrary.load(id);
+        await editor.sheetLibrary.saveGame(record, record.data);
+        testLocalDeletion.accept = true;
+      });
+      await clickRemove();
+      await until(() => evaluate(() => document.getElementById('sheet-library-status').textContent.includes('mudou em outra janela')),
+        'Uma exclusão desatualizada não foi bloqueada');
+      await evaluate(() => document.getElementById('sheet-library-source').dispatchEvent(new Event('change')));
+      await until(() => evaluate(() => document.querySelector('.sheet-library-remove')), 'A versão atual da ficha não apareceu');
+      if (process.env.MIST_PREVIEWS) {
+        await size(390,844,true);
+        await screenshot('biblioteca-exclusao-local.png');
+        await size(1440,1000);
+      }
+    }
+    await evaluate(() => { testLocalDeletion.accept = true; });
+    await clickRemove(true);
+    await until(() => evaluate(() => document.getElementById('sheet-library-status').textContent.includes('Ficha excluída do dispositivo.')),
+      'A exclusão da ficha local perdeu a confirmação após a atualização da conta');
+    await evaluate(async () => {
+      const { editor, id, name, confirm } = testLocalDeletion;
+      const library = editor.sheetLibrary;
+      const draft = await library.load('draft');
+      if (await library.load(id) || (await library.list()).some(record => record.id === id) ||
+          library.currentId() || draft.activeSheet || !document.getElementById('sheet-library-items').textContent.includes('Rascunho aberto') ||
+          (draft.data.fields?.nome || draft.data.name) !== name) {
+        throw Error('A exclusão não limpou o registro salvo ou não preservou a ficha aberta como rascunho');
+      }
+      editor.confirm = confirm;
+      document.getElementById('sheet-library-close').click();
+    });
+  }
+  await evaluate(() => {
+    delete window.testLocalDeletion;
+    document.getElementById('sheet-library-source').value = 'all';
+    document.getElementById('tab-herois').click();
+  });
+  console.log('OK exclusão do dispositivo');
+
+  await evaluate(async () => {
+    document.getElementById('tab-agressores').click();
+    const editor = document.getElementById('agressores').contentWindow;
+    const { snapshot, restore } = editor.sheetSnapshot;
+    const library = editor.sheetLibrary;
+    const model = snapshot();
+    model.label = 'Desafio de teste';
+    model.scene = 'Bosque';
+    model.shared.name = 'Almiraj Esmeralda';
+    const first = model.cards[0];
+    first.label = 'Almiraj Esmeralda';
+    model.cards.push({ ...structuredClone(first), id:'vigia', label:'Vigia' },
+      { ...structuredClone(first), id:'viajante', label:'Viajante', linked:false, own:{ name:'Viajante' } });
+    restore(model);
+    await library.saveCurrent();
+    const id = library.currentId();
+    const field = editor.document.getElementById('name');
+    field.value = 'Almiraj da Floresta';
+    field.dispatchEvent(new Event('input'));
+    const remove = label => editor.document.querySelector(`.challenge-organizer [aria-label="Remover carta: ${label}"]`).click();
+    const confirm = editor.confirm;
+    let message;
+    let accept = false;
+    editor.confirm = prompt => { message = prompt; return accept; };
+    try {
+      remove('Viajante');
+      if (!message.includes('Viajante') || snapshot().cards.length !== 3) throw Error('O cancelamento da remoção falhou');
+      accept = true;
+      remove('Viajante');
+      const remaining = snapshot();
+      if (remaining.cards.length !== 2 || remaining.activeCard !== first.id ||
+          remaining.shared.name !== 'Almiraj da Floresta') throw Error('A remoção de outra carta alterou a carta ativa');
+      remove('Almiraj Esmeralda');
+      if (snapshot().cards.length !== 1 || snapshot().activeCard !== 'vigia' || field.value !== 'Almiraj da Floresta') {
+        throw Error('A remoção da carta ativa perdeu a seleção ou a identidade compartilhada');
+      }
+      remove('Vigia');
+      const blank = snapshot();
+      if (!message.includes('carta em branco') || blank.cards.length !== 1 || blank.activeCard === 'vigia' ||
+          blank.shared.name || field.value || blank.label !== model.label || blank.scene !== model.scene ||
+          library.currentId() !== id || !library.storageState().changed || (await library.load(id)).data.cards.length !== 3) {
+        throw Error('A remoção da última carta não preservou o Desafio para salvar com uma carta em branco');
+      }
+      await library.saveCurrent();
+      const saved = (await library.load(id)).data;
+      if (saved.cards.length !== 1 || saved.activeCard !== blank.activeCard) throw Error('A remoção não foi salva');
+      await library.deleteSaved((await library.list()).find(record => record.id === id));
+    } finally {
+      editor.confirm = confirm;
+    }
+  });
+  await screenshot('desafio-remover-carta.png');
+  await evaluate(() => document.getElementById('tab-herois').click());
+  console.log('OK remoção de cartas do Desafio');
+
   await evaluate(()=>{
     const hero=document.getElementById('herois').contentWindow;
     hero.sheetSnapshot.restore({
@@ -162,7 +501,14 @@ try {
   }),'Perfil de teste não terminou de abrir');
   await evaluate(()=>{
     const win=document.getElementById('agressores').contentWindow;
+    const environment=[...win.document.querySelectorAll('fieldset label')].find(label=>label.textContent==='Ambiente');
+    if (!environment) throw Error('O editor não oferece o papel Ambiente');
+    environment.querySelector('input').click();
     const model=win.sheetSnapshot.snapshot();
+    if (!model.cards[0].visual.roles.includes('Environment') ||
+        !win.document.querySelector('.challenge-roles').textContent.includes('Ambiente')) {
+      throw Error('O papel Ambiente não apareceu na ficha e na carta');
+    }
     const clone=structuredClone(model.cards[0]);
     clone.id='moderador-influencia';
     clone.label='Influência';
@@ -213,6 +559,13 @@ try {
     newTag(hero,'Ritual necromântico preparado');
     press(table,'Adicionar Desafio aberto');
     press(table,'Adicionar Desafio aberto');
+    set(table,'Papel dos Desafios','Watcher');
+    if(item('challenge')) throw Error('O filtro exibiu Desafios de outro papel');
+    set(table,'Papel dos Desafios','Environment');
+    if(!item('challenge',1) || !item('challenge').textContent.includes('Ambiente')) {
+      throw Error('O filtro por Ambiente não encontrou os Desafios');
+    }
+    set(table,'Papel dos Desafios','');
     const first=item('challenge');
     const second=item('challenge',1);
     if(!first||!second) throw Error('Não foi possível criar instâncias independentes');
@@ -345,8 +698,10 @@ try {
     await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});
     const popup=await until(async()=> (await send('Target.getTargets')).targetInfos.find(target=>target.title.includes('· Mesa de Jogo')),'Impressão da Mesa não abriu');
-    const print=await attach(popup.targetId);
+    const print=await attach(send, popup.targetId);
     await print.evaluate(async()=>{ await document.fonts.ready; });
+    assert.equal(await print.evaluate(()=>[...document.querySelectorAll('.mist-challenge-cards')].some(group=>
+      [...group.shadowRoot.querySelectorAll('.challenge-roles')].some(label=>label.textContent.includes('Ambiente')))),true);
     if(desktop) {
       assert.equal(await print.evaluate(()=>document.body.textContent.includes('Grimório abandonado') &&
         document.querySelectorAll('.mist-challenge-cards').length===2),true);
@@ -357,8 +712,8 @@ try {
       await writeFile(process.env.MIST_PREVIEWS+'/mesa-de-jogo.pdf',Buffer.from(data,'base64'));
     }
     await send('Target.closeTarget',{targetId:popup.targetId});
+    console.log('OK documento de impressão da Mesa');
   }
-  console.log('OK PDF');
   await evaluate(()=>{ window.mistTestReloading = true; });
   await call('Page.reload');
   await ready();
@@ -378,6 +733,9 @@ try {
     const json=JSON.parse(await saved[0].text());
     if(json.tags.filter(item=>item.name==='Grimório abandonado').length!==1 ||
       json.elements.filter(item=>item.type==='hero').length!==1) throw Error('Exportação duplicou instâncias');
+    if(!json.elements.some(item=>item.type==='challenge' && item.sheet.cards.some(card=>card.visual.roles.includes('Environment')))) {
+      throw Error('A exportação perdeu o papel Ambiente');
+    }
     press(table,'Importar cena');
     const file=form.querySelector('input[type=file]');
     const transfer=new DataTransfer();
@@ -479,6 +837,99 @@ try {
   await evaluate(()=>document.getElementById('mist-assets-close').click());
   console.log('OK ilustrações: migração, PNG transparente, deduplicação, referências, JSON portável e reutilização');
 
+  const originalArtwork = await evaluate(() => {
+    document.getElementById('tab-agressores').click();
+    const editor = document.getElementById('agressores').contentWindow;
+    const doc = editor.document;
+    const original = editor.sheetSnapshot.snapshot();
+    const model = structuredClone(original);
+    const art = document.createElement('canvas');
+    art.width = art.height = 80;
+    const paint = art.getContext('2d');
+    paint.fillStyle = '#40a9e3';
+    paint.beginPath();
+    paint.arc(40, 40, 38, 0, 2 * Math.PI);
+    paint.fill();
+    const { visual } = model.cards.find(card => card.id === model.activeCard);
+    Object.assign(visual, { model:'classic', width:520, artHeight:260, fade:{ ...visual.fade, enabled:true } });
+    Object.assign(visual.layers.cut, { url:art.toDataURL(), x:0, y:0, scale:150, rotation:0, fit:'fill' });
+    editor.sheetSnapshot.restore(model);
+
+    const clip = doc.getElementById('cutclipmode');
+    const directions = ['top', 'right', 'bottom', 'left'];
+    function checkEdges(mode, expected) {
+      const card = doc.querySelector('.challenge-card.classic-card');
+      const background = card.querySelector('.art-composition .bg-layer');
+      const foreground = card.querySelector('.art-composition .cut-layer');
+      const fades = image => editor.getComputedStyle(image.parentElement).maskImage !== 'none';
+      if (!fades(background) || fades(foreground) !== (mode === 'inside')) {
+        throw Error(`Desvanecimento do Clássico incorreto no modo ${mode}`);
+      }
+      const bounds = card.getBoundingClientRect();
+      const frame = card.querySelector('.challenge-art').getBoundingClientRect();
+      const midX = frame.left + frame.width / 2;
+      const midY = frame.top + frame.height / 2;
+      const points = { top:[midX, bounds.top - 5], bottom:[midX, frame.bottom + 5],
+        left:[bounds.left - 5, midY], right:[bounds.right + 5, midY] };
+      for (const image of card.querySelectorAll('.art-edge .cut-layer')) image.style.pointerEvents = 'auto';
+      for (const side of directions) {
+        const visible = doc.elementsFromPoint(...points[side]).some(node => node.matches('.art-edge .cut-layer'));
+        if (visible !== expected.includes(side)) throw Error(`Quebra do Clássico (${mode}) incorreta no lado ${side}`);
+      }
+    }
+    try {
+      for (const [mode, expected] of [['inside', []], ...directions.map(side => ['outside-' + side, [side]]), ['outside-all', directions]]) {
+        clip.value = mode;
+        clip.dispatchEvent(new Event('change'));
+        checkEdges(mode, expected);
+      }
+      editor.setPlayMode(true);
+      checkEdges('modo de jogo', directions);
+    } finally {
+      editor.setPlayMode(false);
+    }
+    return original;
+  });
+  await screenshot('desafio-classico-quebra-de-moldura.png');
+  if (process.env.MIST_PREVIEWS) {
+    const point = await evaluate(() => {
+      const frame = document.getElementById('agressores');
+      const editor = frame.contentWindow;
+      const doc = frame.contentDocument;
+      const open = editor.open.bind(editor);
+      editor.open = (...args) => {
+        const popup = open(...args);
+        if (popup) popup.print = () => {};
+        return popup;
+      };
+      doc.getElementById('print').click();
+      const submit = [...doc.querySelectorAll('.challenge-dialog[open] button')]
+        .find(button => button.textContent === 'Imprimir / PDF');
+      const box = submit.getBoundingClientRect();
+      const offset = frame.getBoundingClientRect();
+      return { x:offset.left + box.left + box.width / 2, y:offset.top + box.top + box.height / 2 };
+    });
+    await call('Input.dispatchMouseEvent', { type:'mousePressed', button:'left', clickCount:1, ...point });
+    await call('Input.dispatchMouseEvent', { type:'mouseReleased', button:'left', clickCount:1, ...point });
+    const popup = await until(async () => (await send('Target.getTargets')).targetInfos
+      .find(target => target.title === 'Cartas de Desafio'), 'Impressão do Desafio não abriu');
+    const print = await attach(send, popup.targetId);
+    await print.call('Emulation.setEmulatedMedia', { media:'print' });
+    assert.equal(await print.evaluate(async () => {
+      const card = document.querySelector('.challenge-card.classic-card');
+      const edges = card.querySelector('.art-overflow');
+      await Promise.all([...edges.querySelectorAll('img')].map(img => img.decode()));
+      return getComputedStyle(edges).display !== 'none' && edges.children.length === 4 &&
+        [...edges.children].every(edge => getComputedStyle(edge).overflow === 'visible');
+    }), true, 'A impressão compatível perdeu a quebra de moldura do Clássico');
+    await send('Target.closeTarget', { targetId:popup.targetId });
+  }
+  await evaluate(original => {
+    document.getElementById('agressores').contentWindow.sheetSnapshot.restore(original);
+    document.getElementById('tab-herois').click();
+  }, originalArtwork);
+  console.log('OK quebra de moldura do Clássico nas quatro direções');
+
   await evaluate(() => document.getElementById('open-mist-table').click());
   await until(() => evaluate(() => table.open), 'Mesa indisponível para testar o assistente');
   await evaluate(() => {
@@ -577,13 +1028,6 @@ try {
   console.log('Mesa de Jogo validada em '+(desktop?'Electron':'Chromium')+': biblioteca, instâncias, marcadores, transferências, tema, uso único, ficha protegida e recarga.');
   }
 } finally {
-  socket?.close();
   server?.close();
-  clearTimeout(endTimer);
-  if(browser.exitCode===null&&!browser.signalCode) {
-    const closed=once(browser,'exit');
-    browser.kill();
-    await closed;
-  }
-  await rm(profile,{recursive:true,force:true,maxRetries:4,retryDelay:100});
+  await Promise.all(cleanups.map(cleanup => cleanup()));
 }

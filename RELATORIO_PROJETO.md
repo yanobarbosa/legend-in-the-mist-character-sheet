@@ -1,6 +1,6 @@
 # Estado do projeto Legend in the Mist
 
-Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata o código disponível em **29 de novembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
+Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata o código disponível em **2 de dezembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
 
 ## Builds e publicações
 
@@ -8,14 +8,16 @@ Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrat
 | --- | --- |
 | [Produção no Firebase](https://legend-mist-fichas.web.app/) | A versão **1.3.0** reúne os recursos de consolidação descritos abaixo. O Hosting serve os mesmos 31 arquivos do build conferido. O Firestore tem as regras publicadas e o índice de declarações de sessão pronto. |
 | Build local com Firebase emulado | O projeto fictício `demo-legend-in-the-mist` contém a mesma configuração de regras e serve aos testes com contas isoladas. |
-| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Canal temporário com o build anterior de ilustrações conferido no Electron para Linux. |
-| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | O código desta entrega é versionado pela tag `v1.3.0` a partir de `main`. A seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases) é o destino dos instaladores desktop. |
+| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Build da revisão **1.3.1**, com os ajustes de paridade, a quebra de moldura do Clássico, a remoção de cartas, a exclusão local de fichas e o papel Ambiente. |
+| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | A versão estável é identificada pela tag `v1.3.0`. A seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases) é o destino dos instaladores desktop. |
 
-O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. O código e os pacotes desktop desta entrega usam a versão `1.3.0`. Os instaladores x64 gerados ficam em `desktop/release/`.
+O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. Os instaladores x64 da revisão `1.3.1` ficam em `desktop/release/`.
 
-- Windows usa `Legend-in-the-Mist-Setup-1.3.0-x64.exe`, distribuído sem assinatura digital.
-- Arch e CachyOS usam `legend-in-the-mist-1.3.0-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
-- Debian e Ubuntu usam `legend-in-the-mist-1.3.0-amd64.deb`.
+- Windows usa `Legend-in-the-Mist-Setup-1.3.1-x64.exe`, distribuído sem assinatura digital.
+- Arch e CachyOS usam `legend-in-the-mist-1.3.1-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
+- Debian e Ubuntu usam `legend-in-the-mist-1.3.1-amd64.deb`.
+
+O navegador e o Electron usam a mesma tipografia na navegação, nos editores, na Mesa e nos diálogos da Mochila. **Alt+Shift+O** abre a caixa **Abrir link** nos dois. O botão **Atualizar app** aparece quando o cache já preparou uma revisão nova. A atualização aguarda a gravação de rascunhos locais, pendências da conta e alterações da Mesa. Se houver outras abas abertas no mesmo perfil, o app pede para fechá-las antes de trocar a versão. Ao voltar à conexão depois de abrir o app offline, o módulo de campanhas inicializa o Firebase.
 
 No celular, o aplicativo é uma PWA instalável pelo navegador. O manifesto e o ícone também servem à instalação web no desktop. O repositório atual não tem um alvo de build de APK, iOS nativo ou instalador Electron para macOS.
 
@@ -170,18 +172,20 @@ Na consolidação de 29 de novembro, foram executados o build, `git diff --check
 
 A publicação de 1.3.0 repetiu a validação no Chromium e no Electron empacotado para Linux usando a URL de produção e dados fictícios locais. A conferência dos três instaladores x64 confirmou a versão e os arquivos internos do aplicativo. O pacote do Windows foi inspecionado como arquivo NSIS.
 
+Na revisão 1.3.1, o mesmo roteiro passou no Chromium e no Electron para Linux. Ele verificou edição de fichas, Biblioteca, Mochila, Desafios, Mesa, preparação do documento de impressão, reabertura offline e atualização com rascunho. As medidas e os estilos amostrados coincidiram em 1440 e 390 px. Os testes de campanhas e sessões passaram no Firebase emulado com navegador e Electron em papéis de Narradora e jogador. O instalador do Windows desta revisão foi gerado e inspecionado.
+
 A composição da ficha de Herói foi comparada com o build anterior. Foram conferidas as dimensões e as posições relativas dos painéis. A ficha PDF de Soryan Velmort e o conteúdo integral das páginas do livro citadas na especificação não estavam disponíveis no workspace para comparação direta. A referência de regras usada na implementação inclui o material público da editora. [Recursos da Son of Oak](https://sonofoak.com/pages/legend-in-the-mist) · [Rótulos e Condições](https://sonofoak.com/blogs/news/how-to-play-legend-in-the-mist-episode-3-tags-statuses)
 
 ```bash
 node scripts/build.mjs
 node --test scripts/mist-rules.test.mjs scripts/mist-play.test.mjs desktop/google-signin.test.cjs
-node scripts/check-table.mjs
+node scripts/check-parity.mjs
 firebase emulators:exec --only auth,firestore --project demo-legend-in-the-mist 'node scripts/check-rules.mjs'
 MIST_CHECK_SESSIONS=1 firebase emulators:exec --only auth,firestore,hosting \
-  --project demo-legend-in-the-mist 'node scripts/check-table.mjs http://127.0.0.1:5000/'
+  --project demo-legend-in-the-mist 'node scripts/check-parity.mjs http://127.0.0.1:5000/'
 ```
 
-Para abrir o build com login e Firestore emulados, use `firebase emulators:start --only auth,firestore,hosting --project demo-legend-in-the-mist` e abra `http://127.0.0.1:5000/`. Os emuladores requerem Java e a CLI do Firebase. O teste visual requer Chromium. A variável `MIST_PREVIEWS` pode apontar para uma pasta existente onde o teste grava prévias. Os comandos de empacotamento desktop estão documentados no [README](README.md).
+Para abrir o build com login e Firestore emulados, use `firebase emulators:start --only auth,firestore,hosting --project demo-legend-in-the-mist` e abra `http://127.0.0.1:5000/`. Os emuladores requerem Java e a CLI do Firebase. A validação conjunta requer Chromium e as dependências do Electron. Ela compara controles, medidas, cores e tipografia em 1440 e 390 px. A variável `MIST_PREVIEWS` define a pasta para as capturas dos dois aplicativos. Os comandos de empacotamento desktop estão documentados no [README](README.md).
 
 Para gerar os instaladores, use `npm --prefix desktop ci` e depois `npm --prefix desktop run pack:linux` ou `npm --prefix desktop run pack:windows`. O script do Windows prepara a distribuição Electron e a transforma em instalador NSIS.
 
@@ -191,4 +195,4 @@ O projeto Firebase chama-se `legend-mist-fichas`. Para um build de teste, use `f
 
 - A publicação de fichas é manual e pertence ao autor. A Mesa local usa o dispositivo e a Mesa compartilhada guarda suas revisões no Firestore. A tabela de consolidação registra os fluxos que ainda precisam de desenvolvimento.
 - O fluxo desktop confirmado usou Electron no Linux. Os artefatos Windows e Linux existem localmente. Android e iOS são atendidos pela PWA.
-- Mudanças na interface devem manter a composição da ficha principal e preservar a leitura de fichas, pendências e cenas antigas. Alterações nas permissões devem ser verificadas nos emuladores antes de publicar Firestore.
+- Mudanças na interface e nas funções devem ser verificadas juntas no navegador e no Electron com `node scripts/check-parity.mjs`. Preserve a composição da ficha principal e a leitura de fichas, pendências e cenas antigas. Verifique mudanças nas permissões nos emuladores antes de publicar Firestore.

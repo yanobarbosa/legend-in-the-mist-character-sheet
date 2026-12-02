@@ -1,3 +1,5 @@
+:root { --mist-interface-font: "Noto Sans", Arial, sans-serif; }
+
 .mist-card {
   color: #3e2b1d;
   background: #f4e7cc;
@@ -28,7 +30,7 @@
   border-radius: 4px;
   color: #392719;
   background: #fff6df;
-  font: 13px system-ui, sans-serif;
+  font: 13px/1.38 var(--mist-interface-font);
   padding: 4px 6px;
 }
 .mist-card button { cursor: pointer; }
@@ -56,7 +58,7 @@
 .mist-tag-name { color: #442c13; padding: 1px 6px; background: #f0d38a; border-radius: 3px; font-style: italic; }
 .mist-tag[data-hindering=true] .mist-tag-name { background: #efa96f; }
 .mist-tag:not([data-state=active]) .mist-tag-name { text-decoration: line-through; }
-.mist-tag-flags { color: #583c23; font: .77em system-ui, sans-serif; }
+.mist-tag-flags { color: #583c23; font: .77em/1.35 var(--mist-interface-font); }
 .mist-tag .mist-controls { flex-basis: 100%; padding: 0; }
 .mist-tag-compact { border-bottom: 1px solid #bca886; }
 .mist-form { display: grid; gap: 10px; }
@@ -66,12 +68,34 @@
 .mist-form input:not([type=checkbox]), .mist-form textarea { width: 100%; box-sizing: border-box; }
 .mist-story-dialog {
   width: min(470px, calc(100vw - 32px)); max-height: calc(100dvh - 40px);
-  padding: 16px; border: 1px solid #9c7850; border-radius: 8px;
-  color: #efe3ce; background: #2c2823; font: 14px system-ui, sans-serif;
+  box-sizing: border-box; padding: 16px; border: 1px solid #9c7850; border-radius: 8px;
+  color-scheme: dark;
+  color: #efe3ce; background: #2c2823; font: 14px/1.4 var(--mist-interface-font);
 }
 .mist-story-dialog::backdrop { background: #14100ba9; }
-.mist-story-dialog h2 { margin: 0 0 12px; color: #f4ddaf; font: bold 23px Georgia, serif; }
+.mist-story-dialog h2 { margin: 0 0 12px; color: #f4ddaf; font: bold 23px Georgia, serif; overflow-wrap: anywhere; }
 .mist-story-dialog > .mist-controls { margin-top: 10px; }
+.mist-story-dialog > .mist-controls:empty { display: none; }
+.mist-story-dialog > label { display: grid; gap: 4px; margin: 9px 0; }
+.mist-story-dialog :where(button, select, input, textarea):not(:where([type=checkbox], [type=radio], [type=file], .mist-card *)),
+.mist-story-dialog :where(input[type=file])::file-selector-button {
+  box-sizing: border-box; min-width: 0; max-width: 100%; min-height: 32px;
+  color: #f2e5d1; background: #383027; border: 1px solid #6f5a40; border-radius: 5px;
+  padding: 6px 9px; font: 13px/1.38 var(--mist-interface-font);
+}
+.mist-story-dialog :where(button):not(:where(.mist-card *)) { cursor: pointer; }
+.mist-story-dialog :where(button:enabled:hover):not(:where(.mist-card *)) { background: #55432c; }
+.mist-story-dialog :where(:focus-visible) { outline: 2px solid #ecc282; outline-offset: 2px; }
+.mist-story-dialog :where(h2[tabindex="-1"]:focus) { outline: none; }
+.mist-story-dialog :where(input[type=checkbox], input[type=radio]) { accent-color: #e5c28b; }
+.mist-story-dialog :where(.mist-card) { color-scheme: light; }
+.mist-story-dialog [data-variant=primary] {
+  border-color: #b18c59; color: #f7e7c7; background: #57412b; font-weight: 650;
+}
+.mist-story-dialog [data-variant=primary]:enabled:hover { background: #694f33; }
+.mist-story-footer { justify-content: flex-end; padding-top: 10px; border-top: 1px solid #5e4d38; }
+.mist-story-footer > :first-child:not(:last-child) { margin-inline-end: auto; }
+.mist-backpack-empty { margin: 0; color: #d6bd98; }
 @media print {
   .mist-card { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .mist-card > summary, .mist-card > h3, .mist-card tr { break-inside: avoid; }
@@ -87,7 +111,7 @@
   width: 100%; height: 100%; max-width: none; max-height: none;
   margin: 0; padding: 0; border: 0;
   color: #ebdfcc; background: #24211d;
-  font: 14px system-ui, sans-serif;
+  font: 14px/1.4 var(--mist-interface-font);
 }
 .mist-table[open], .mist-sheet-viewer[open] { display: flex; flex-direction: column; }
 .mist-table :where(h2, h3, h4) { font-family: Georgia, serif; }
@@ -117,7 +141,7 @@
 .mist-module > summary {
   padding: 8px; cursor: pointer; color: #f0d8ab; font: bold 18px Georgia, serif; overflow-wrap: anywhere;
 }
-.mist-module > summary small { margin-left: 8px; color: #cfb894; font: .74em system-ui, sans-serif; }
+.mist-module > summary small { margin-left: 8px; color: #cfb894; font: .74em/1.35 var(--mist-interface-font); }
 .mist-drag { cursor: grab; color: #c7ad86; margin: 0 5px; }
 .mist-module-body { padding: 0 8px 8px; display: grid; gap: 8px; }
 .mist-module-body h4, .mist-module-body p { margin: 4px 0; }
@@ -132,17 +156,15 @@
 .mist-tag-archive > summary { cursor: pointer; padding: 5px; }
 .mist-tag-archive .mist-tag { background: #e6d8bc; color: #4c3323; }
 .mist-tag-menu { width: 100%; }
-.mist-tag-menu > summary { cursor: pointer; font: .875em system-ui, sans-serif; }
+.mist-tag-menu > summary { cursor: pointer; font: .875em/1.35 var(--mist-interface-font); }
 .mist-tag-menu > .mist-controls { margin-top: 5px; }
 .mist-choice-list, .mist-print-selection { display: grid; gap: 7px; }
 .mist-print-selection label { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: center; gap: 8px; }
-.mist-table :is(button,select,input,textarea):not(.mist-card *) ,
-.mist-table-dialog :is(button,select,input,textarea):not([type=checkbox]) {
+.mist-table :is(button,select,input,textarea):not(.mist-card *) {
   color: #f2e5d1; background: #383027; border: 1px solid #6f5a40; border-radius: 5px; padding: 6px 9px;
-  font: 13px system-ui, sans-serif;
+  font: 13px/1.38 var(--mist-interface-font);
 }
-.mist-table button:hover:not(.mist-card *), .mist-table-dialog button:hover { background: #55432c; }
-.mist-table-dialog > label { display: grid; gap: 4px; margin: 9px 0; }
+.mist-table button:hover:not(.mist-card *) { background: #55432c; }
 .mist-table-dialog > button { margin-right: 6px; }
 .mist-sheet-viewer > .mist-controls { padding: 8px; }
 .mist-sheet-viewer iframe { display: block; width: 100%; flex: 1; border: 0; min-height: 0; }
@@ -247,7 +269,7 @@
   background: #3d3023;
   color: #f4e0bd;
   padding: 5px 9px;
-  font: 600 12px system-ui, sans-serif;
+  font: 600 12px/1.35 var(--mist-interface-font);
 }
 #hero-story-themes > button:hover { background: #4a3926; }
 .mist-story-theme .mist-story-tag button { overflow-wrap: anywhere; white-space: normal; }

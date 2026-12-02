@@ -2,6 +2,7 @@ const cachePrefix = 'legend-in-the-mist-';
 const cacheName = cachePrefix + '__BUILD_VERSION__';
 const url = (path) => new URL(path, self.registration.scope).href;
 const entry = url('index.html');
+const editorEntries = [self.registration.scope, entry];
 const assets = [entry, url('manifest.webmanifest'), url('favicon.ico'), url('register.js'),
   url('campaigns.css'), url('campaigns.js'), url('campaign-store.js'), url('mist-session-store.js'),
   url('mist-sessions-ui.js'), url('sheet-drafts.js'), url('sheet-diff.js'),
@@ -26,6 +27,20 @@ self.addEventListener('activate', (event) => {
   })());
 });
 
+self.addEventListener('message', event => {
+  if (event.data !== 'apply-editor-update' || !event.ports[0]) return;
+  event.waitUntil((async () => {
+    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const anotherEditor = tabs.some(tab => tab.id !== event.source?.id && tab.frameType !== 'nested' &&
+      editorEntries.includes(tab.url.split(/[?#]/, 1)[0]));
+    if (anotherEditor) {
+      event.ports[0].postMessage('Feche as outras janelas ou abas do editor e tente novamente.');
+      return;
+    }
+    await self.skipWaiting();
+  })());
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -33,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   const appUrl = new URL(request.url);
   appUrl.search = '';
   const appNavigation = request.mode === 'navigate' &&
-    (appUrl.href === self.registration.scope || appUrl.href === entry);
+    editorEntries.includes(appUrl.href);
 
   if (appNavigation || assets.includes(request.url)) {
     const cacheKey = appNavigation ? entry : request.url;

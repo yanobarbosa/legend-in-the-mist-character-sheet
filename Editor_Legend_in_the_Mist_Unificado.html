@@ -2,7 +2,7 @@
 <html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Legend in the Mist · Editor de Fichas</title>
 <link rel="icon" href="./web/favicon.ico" sizes="16x16 32x32 48x48" type="image/x-icon">
 <style>
-:root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #1d1b18; color: #efe7d9; }
+:root { color-scheme: dark; font: 14px/1.4 var(--mist-interface-font); background: #1d1b18; color: #efe7d9; }
 * { box-sizing: border-box; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100dvh; }
@@ -26,7 +26,7 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 }
 #navigation button, #game-actions button, #game-open-dialog button, .game-panel button {
   border: 1px solid #554735; border-radius: 6px; background: #2c251d;
-  color: #efe0ca; padding: 7px 12px; font: 600 12px/1.35 system-ui, sans-serif; cursor: pointer;
+  color: #efe0ca; padding: 7px 12px; font: 600 12px/1.35 var(--mist-interface-font); cursor: pointer;
 }
 #navigation button:hover, #game-actions button:hover, #game-open-dialog button:hover, .game-panel button:hover { border-color: #b18c59; background: #3b2e20; }
 #navigation button:focus-visible, #game-actions button:focus-visible, #game-open-dialog button:focus-visible, .game-panel button:focus-visible {
@@ -37,6 +37,8 @@ body { display: flex; flex-direction: column; height: 100dvh; }
 #navigation-actions { display: flex; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
 #navigation-actions:empty { display: none; }
 #open-link { white-space: nowrap; }
+#app-update-status { flex-basis: 100%; color: #e5c28b; text-align: right; font-size: 12px; }
+#app-update-status:empty { display: none; }
 #editors { position: relative; flex: 1; min-height: 0; }
 iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #292724; }
 iframe.inactive { visibility: hidden; pointer-events: none; }
@@ -101,6 +103,9 @@ body.game-view #navigation { display: none; }
 #sheet-library-items .sheet-library-actions button { white-space: nowrap; }
 #sheet-library-items .sheet-library-remove { color: #f2b6a9; }
 #sheet-library-status:empty, #sheet-library-items:empty, #sheet-library-login[hidden] { display: none; }
+@media (max-width: 440px) {
+  #sheet-library-items li { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 650px) {
   #navigation { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 12px; }
   #navigation h1 { font-size: 17px; gap: 7px; }
@@ -146,7 +151,7 @@ body.game-view #navigation { display: none; }
 .challenge-card { background: #f4e3bf !important; }
 .challenge-card::after { border: 1px solid #a47846; border-image: none; }
 .challenge-card .art-composition { mask-image: none !important; -webkit-mask-image: none !important; }
-.challenge-card :is(.art-overflow, .bottom-orn) { display: none; }
+.challenge-card.ornate-card .art-overflow, .challenge-card .bottom-orn { display: none; }
 .challenge-card .challenge-art::after { display: none; }
 .challenge-card .art-placeholder { background: #ddd0aa; }
 .challenge-card.classic-card .card-head { color: #651c14; background: #f3e0b8; }
@@ -621,6 +626,7 @@ let heroArchivedTags = [];
 let standaloneAction = { invoked: [], burned: '' };
 const heroTagRows = new WeakMap();
 const heroStoryDialog = storyUI.node(document, 'dialog', '', 'mist-story-dialog');
+heroStoryDialog.setAttribute('aria-labelledby', 'hero-story-dialog-title');
 const heroStoryButton = storyUI.button(document, 'Rótulos da mochila', () => showBackpack());
 window.openHeroBackpack = () => showBackpack();
 supplementActions.append(heroStoryButton);
@@ -670,8 +676,6 @@ function writeHeroTag(row, record) {
 
 function showBackpack(focusRow) {
   const rows = [...primaryBackpackRows, ...supplementSections.find(section => section.key === 'backpack').rows];
-  const back = storyUI.button(document, 'Voltar à mochila', () => showBackpack());
-  const close = storyUI.button(document, 'Fechar', () => heroStoryDialog.close());
   const node = (tag, name, cls) => storyUI.node(document, tag, name, cls);
   const status = node('p', '', 'mist-story-feedback');
   status.setAttribute('role', 'status');
@@ -680,10 +684,6 @@ function showBackpack(focusRow) {
     writeHeroTag(row, record);
     refreshHeroStoryCards();
     notifyHeroStory();
-  };
-  const finish = (heading, ...children) => {
-    heroStoryDialog.replaceChildren(node('h2', heading), ...children, status, close);
-    if (!heroStoryDialog.open) heroStoryDialog.showModal();
   };
   if (focusRow) {
     const record = heroTag(focusRow);
@@ -720,7 +720,8 @@ function showBackpack(focusRow) {
     else if (record.name && heroStory.active(record) && !window.mistTablePreview) {
       operations.append(button('Expandir para Tema de História', () => editHeroStoryTheme(undefined, record.id)));
     }
-    finish('Rótulo da mochila', form, operations, back);
+    const back = button('Voltar à mochila', () => showBackpack());
+    heroStoryModal('Rótulo da mochila', [form, operations, status], [back]);
     return;
   }
   const contents = node('div', '', 'mist-backpack-list');
@@ -745,21 +746,25 @@ function showBackpack(focusRow) {
     contents.append(pending);
   }
   const actions = node('div', '', 'mist-controls');
-  if (!window.mistTablePreview) actions.append(button('Adicionar rótulo', () => {
-    let row = rows.find(item => !heroTag(item).name && !heroTag(item).owned && heroStory.active(heroTag(item)));
-    if (!row) {
-      const section = supplementSections.find(section => section.key === 'backpack');
-      row = makeSupplementEntry(section);
-      section.rows.push(row);
-      refreshHeroSupplement();
-    }
-    showBackpack(row);
-  }));
-  if (!window.mistTablePreview) actions.append(button('Nova ação', () => {
-    standaloneAction = { invoked: [], burned: '' };
-    status.textContent = 'Nova ação de jogo.';
-  }));
-  finish('Rótulos da mochila', actions, contents);
+  if (!contents.childElementCount) contents.append(node('p', 'Nenhum rótulo na mochila.', 'mist-backpack-empty'));
+  if (!window.mistTablePreview) {
+    const add = button('Adicionar rótulo', () => {
+      let row = rows.find(item => !heroTag(item).name && !heroTag(item).owned && heroStory.active(heroTag(item)));
+      if (!row) {
+        const section = supplementSections.find(section => section.key === 'backpack');
+        row = makeSupplementEntry(section);
+        section.rows.push(row);
+        refreshHeroSupplement();
+      }
+      showBackpack(row);
+    });
+    add.dataset.variant = 'primary';
+    actions.append(add, button('Nova ação', () => {
+      standaloneAction = { invoked: [], burned: '' };
+      status.textContent = 'Nova ação de jogo.';
+    }));
+  }
+  heroStoryModal('Rótulos da mochila', [actions, contents, status]);
 }
 
 function showHeroCondition(row) {
@@ -767,7 +772,6 @@ function showHeroCondition(row) {
   const markers = [...row.querySelectorAll('[data-check]')];
   const current = () => markers.flatMap((mark, index) => mark.getAttribute('aria-pressed') === 'true' ? [index + 1] : []);
   const doc = document;
-  const heading = storyUI.node(doc, 'h2', name.textContent.trim() || name.dataset.placeholder);
   const total = storyUI.node(doc, 'output');
   total.textContent = 'Qualificador · ' + heroStory.tier(current());
   const amount = storyUI.select(doc, 'Intensidade', heroStory.tiers.map(value => [value, String(value)]));
@@ -777,12 +781,10 @@ function showHeroCondition(row) {
     total.textContent = 'Qualificador · ' + heroStory.tier(next);
     notifyHeroPageChange();
   };
-  const actions = storyUI.node(doc, 'div', '', 'mist-controls');
-  actions.append(amount, storyUI.button(doc, 'Aplicar', () => change(heroStory.apply)),
+  heroStoryModal(name.textContent.trim() || name.dataset.placeholder, [total], [
+    amount, storyUI.button(doc, 'Aplicar', () => change(heroStory.apply)),
     storyUI.button(doc, 'Reduzir', () => change(heroStory.reduce)),
-    storyUI.button(doc, 'Fechar', () => heroStoryDialog.close()));
-  heroStoryDialog.replaceChildren(heading, total, actions);
-  if (!heroStoryDialog.open) heroStoryDialog.showModal();
+  ]);
 }
 
 function showHeroRelationship(row) {
@@ -790,7 +792,6 @@ function showHeroRelationship(row) {
   const field = row.querySelector('[data-field$="_relationship"]');
   const name = field.innerText.trim();
   const used = row.dataset.relationshipUsed === 'true';
-  const heading = storyUI.node(document, 'h2', companion || 'Relacionamento da Comitiva');
   const description = storyUI.node(document, 'p', name + (used ? ' · Usado' : ' · Uso único'));
   const next = storyUI.input(document, 'Novo Rótulo de Relacionamento', name);
   const change = () => {
@@ -801,13 +802,10 @@ function showHeroRelationship(row) {
     notifyHeroPageChange();
     heroStoryDialog.close();
   };
-  const controls = storyUI.node(document, 'div', '', 'mist-controls');
-  if (name || companion) controls.append(storyUI.button(document, used ? 'Renovar no acampamento' : 'Registrar uso', change));
-  controls.append(storyUI.button(document, 'Fechar', () => heroStoryDialog.close()));
-  heroStoryDialog.replaceChildren(heading, description);
-  if (used) heroStoryDialog.append(storyUI.field(document, 'Rótulo renovado', next));
-  heroStoryDialog.append(controls);
-  if (!heroStoryDialog.open) heroStoryDialog.showModal();
+  const content = [description];
+  if (used) content.push(storyUI.field(document, 'Rótulo renovado', next));
+  const actions = name || companion ? [storyUI.button(document, used ? 'Renovar no acampamento' : 'Registrar uso', change)] : [];
+  heroStoryModal(companion || 'Relacionamento da Comitiva', content, actions);
 }
 
 function heroRowMenu(event) {
@@ -1003,10 +1001,16 @@ function commitHeroStory(graph) {
   notifyHeroStory();
 }
 
-function heroStoryModal(title, ...content) {
-  heroStoryDialog.replaceChildren(storyUI.node(document, 'h2', title), ...content,
-    storyUI.button(document, 'Fechar', () => heroStoryDialog.close()));
+function heroStoryModal(title, content, actions = []) {
+  const heading = storyUI.node(document, 'h2', title);
+  heading.id = 'hero-story-dialog-title';
+  heading.tabIndex = -1;
+  const footer = storyUI.node(document, 'footer', '', 'mist-controls mist-story-footer');
+  footer.append(...actions, storyUI.button(document, 'Fechar', () => heroStoryDialog.close()));
+  heroStoryDialog.replaceChildren(heading, ...content, footer);
+  heroStoryDialog.scrollTop = 0;
   if (!heroStoryDialog.open) heroStoryDialog.showModal();
+  (heroStoryDialog.querySelector('[autofocus]') || heading).focus({ preventScroll: true });
 }
 
 function editHeroStoryTheme(id, anchorId) {
@@ -1016,25 +1020,25 @@ function editHeroStoryTheme(id, anchorId) {
   const anchor = graph.scene.tags.find(tag => tag.id === anchorId);
   const title = theme && heroStory.themeTitle(graph.scene, theme);
   heroStoryModal(theme ? 'Editar Tema de História' : 'Novo Tema de História',
-    storyUI.storyThemeForm(document, { ...theme, name: title?.name || anchor?.name || theme?.name }, values => {
+    [storyUI.storyThemeForm(document, { ...theme, name: title?.name || anchor?.name || theme?.name }, values => {
       if (theme) {
         Object.assign(theme, values);
         if (title) title.name = values.name;
       } else heroStory.createStoryTheme(graph.scene, graph.hero.id, values, anchor);
       commitHeroStory(graph);
       heroStoryDialog.close();
-    }));
+    })]);
 }
 
 function resolveHeroStoryTheme(graph, theme) {
-  heroStoryModal('Destino do Tema de História', storyUI.retireThemeForm(document, graph.scene, theme,
+  heroStoryModal('Destino do Tema de História', [storyUI.retireThemeForm(document, graph.scene, theme,
     [[graph.hero.id, 'Manter na mochila'], ...graph.scene.elements.filter(item => item.type === 'theme' &&
       item.id !== theme.id && !heroStory.themesFor(graph.scene, theme.id).includes(item))
       .map(item => [item.id, heroStory.themeTitle(graph.scene, item)?.name || item.name])], destinations => {
       heroStory.retireTheme(graph.scene, theme, destinations);
       commitHeroStory(graph);
       heroStoryDialog.close();
-    }));
+    })]);
 }
 
 function maybeResolveHeroTitle(tag) {
@@ -1057,12 +1061,12 @@ function heroStoryTagOptions(graph, theme, tag, title) {
   };
   if (heroStory.active(tag)) {
     if (!document.body.classList.contains('play-mode')) add('Editar rótulo', () =>
-      heroStoryModal('Editar Rótulo de História', storyUI.storyForm(document, tag, values => {
+      heroStoryModal('Editar Rótulo de História', [storyUI.storyForm(document, tag, values => {
         Object.assign(tag, values);
         theme.name = title ? tag.name : theme.name;
         commitHeroStory(graph);
         heroStoryDialog.close();
-      })));
+      })]));
     const use = operation => {
       try {
         const power = heroStory.useTag(tag, { use:operation, actorId:graph.hero.id, action:standaloneAction, scene:graph.scene });
@@ -1081,11 +1085,11 @@ function heroStoryTagOptions(graph, theme, tag, title) {
       const select = storyUI.select(document, 'Destino', [[graph.hero.id, 'Mochila'],
         ...graph.scene.elements.filter(item => item.type === 'theme' && item.id !== theme.id)
           .map(item => [item.id, heroStory.themeTitle(graph.scene, item)?.name || item.name])]);
-      heroStoryModal('Transferir rótulo', select, storyUI.button(document, 'Transferir', () => {
+      heroStoryModal('Transferir rótulo', [select, storyUI.button(document, 'Transferir', () => {
         heroStory.transfer(graph.scene, tag, select.value);
         commitHeroStory(graph);
         heroStoryDialog.close();
-      }));
+      })]);
     });
   } else if (tag.hindering && !title && heroStory.active(heroStory.themeTitle(graph.scene, theme) || {})) {
     add('Reintroduzir característica', () => {
@@ -1111,11 +1115,11 @@ function heroStoryCardOptions(graph, theme, index, ordered) {
   if (!playing) add('Editar tema', () => editHeroStoryTheme(theme.id));
   if (title && heroStory.active(title)) add('Adicionar rótulo', () => {
     const tag = heroStory.storyTag({ storyThemeId: theme.id }, { type: 'theme', id: theme.id });
-    heroStoryModal('Novo Rótulo de História', storyUI.storyForm(document, tag, values => {
+    heroStoryModal('Novo Rótulo de História', [storyUI.storyForm(document, tag, values => {
       graph.scene.tags.push(values);
       redraw();
       heroStoryDialog.close();
-    }));
+    })]);
   });
   if (!theme.trackConditions && !theme.conditions?.length) add('Adicionar cartão de Condições', () => {
     theme.trackConditions = true;
@@ -1123,22 +1127,22 @@ function heroStoryCardOptions(graph, theme, index, ordered) {
   });
   if (!playing && theme.limits?.length) add('Remover Limite', () => {
     const limit = storyUI.select(document, 'Limite', theme.limits.map(item => [item.id, item.name]));
-    heroStoryModal('Remover Limite', limit, storyUI.button(document, 'Remover', () => {
+    heroStoryModal('Remover Limite', [limit, storyUI.button(document, 'Remover', () => {
       theme.limits = theme.limits.filter(item => item.id !== limit.value);
       redraw();
       heroStoryDialog.close();
-    }));
+    })]);
   });
   if (!playing) add('Adicionar Limite', () => {
     const name = storyUI.input(document, 'Nome do Limite');
     const value = storyUI.select(document, 'Qualificador', heroStory.tiers.map(tier => [tier, String(tier)]));
-    heroStoryModal('Limite do Tema de História', storyUI.field(document, 'Nome', name), value,
+    heroStoryModal('Limite do Tema de História', [storyUI.field(document, 'Nome', name), value,
       storyUI.button(document, 'Salvar Limite', () => {
         if (!name.value.trim()) { name.focus(); return; }
         (theme.limits ||= []).push({ id: heroStory.id(), name: name.value.trim(), value: Number(value.value) });
         redraw();
         heroStoryDialog.close();
-      }));
+      })]);
   });
   const move = next => {
     const from = graph.scene.elements.indexOf(theme);
@@ -1328,7 +1332,7 @@ refreshHeroStoryCards();
 
 .editor-toolbar, .editor-sidebar, .editor-previewbar, .editor-pane-switch {
   color: var(--editor-text);
-  font: 14px/1.45 system-ui, sans-serif;
+  font: 14px/1.45 var(--mist-interface-font);
   color-scheme: dark;
 }
 body[data-editor="agressores"]:not(.play-mode) {
@@ -1359,7 +1363,7 @@ body:not(.play-mode) :is(#bar, header).editor-toolbar {
 header.editor-toolbar h1, #bar.editor-toolbar h1 {
   margin: 0;
   color: var(--editor-text);
-  font: 650 17px/1.3 system-ui, sans-serif;
+  font: 650 17px/1.3 var(--mist-interface-font);
   letter-spacing: -.02em;
 }
 .editor-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
@@ -1381,7 +1385,7 @@ header.editor-toolbar h1, #bar.editor-toolbar h1 {
   border-radius: 6px;
   background: #302b24;
   color: var(--editor-text);
-  font: 600 12px/1.35 system-ui, sans-serif;
+  font: 600 12px/1.35 var(--mist-interface-font);
   cursor: pointer;
 }
 .editor-toolbar button:hover:not(:disabled),
@@ -1396,7 +1400,7 @@ header.editor-toolbar h1, #bar.editor-toolbar h1 {
 }
 .editor-sidebar button:disabled { opacity: .58; cursor: default; }
 .editor-sidebar .primary { background: #493927; color: #f6ddba; border-color: #785f42; }
-.editor-sidebar #localDelete:not(:disabled) { color: #f0b5a6; }
+.editor-sidebar #localDelete:not(:disabled), .editor-sidebar button.challenge-remove-card { color: #f0b5a6; }
 .editor-toolbar #print { background: transparent; border-color: var(--editor-border); }
 .editor-toolbar #modeToggle {
   background: #e4bf84;
@@ -1404,7 +1408,7 @@ header.editor-toolbar h1, #bar.editor-toolbar h1 {
   border-radius: 6px;
   color: #2e2116;
   padding: 5px 13px;
-  font: 700 12px/1.35 system-ui, sans-serif;
+  font: 700 12px/1.35 var(--mist-interface-font);
 }
 .editor-toolbar #modeToggle:hover { background: #f1d1a0; color: #261c13; }
 
@@ -1474,7 +1478,7 @@ aside.editor-sidebar, #controls.editor-sidebar {
   background: var(--editor-input);
   border: 1px solid #574c3d;
   border-radius: 5px;
-  font: 13px/1.35 system-ui, sans-serif;
+  font: 13px/1.35 var(--mist-interface-font);
 }
 .editor-sidebar .fields { padding: 0 12px; }
 .editor-sidebar .group { border-color: var(--editor-border); background: #1e1c18; }
@@ -1563,7 +1567,7 @@ body.editor-viewer:not(.play-mode) :is(#main, main).editor-stage { grid-template
   width: 100%; display: flex; gap: 6px 14px; align-items: center; justify-content: space-between;
   flex-wrap: wrap; box-sizing: border-box; padding-top: 8px; border-top: 1px solid var(--editor-border);
 }
-#sheet-save-label { font: 650 13px/1.35 system-ui, sans-serif; color: var(--editor-text); }
+#sheet-save-label { font: 650 13px/1.35 var(--mist-interface-font); color: var(--editor-text); }
 #sheet-save-label::before {
   content: ''; display: inline-block; width: .53em; height: .53em; border-radius: 50%;
   margin-right: .48em; vertical-align: .13em; background: #a39580;
@@ -1621,6 +1625,7 @@ body.editor-viewer:not(.play-mode) :is(#main, main).editor-stage { grid-template
 .challenge-form-row { display: grid; gap: 4px; margin-block: 9px; padding: 8px; border: 1px solid #594a3a; border-radius: 6px; }
 .challenge-form-row .line { flex-wrap: wrap; }
 .challenge-form-row .line button { flex: 0 1 auto; }
+.challenge-organizer .challenge-form-row .line button { white-space: nowrap; }
 .challenge-form-title { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; justify-content: space-between; }
 .challenge-form-title strong { overflow-wrap: anywhere; }
 .challenge-edit h4, .challenge-session h4 { margin-bottom: 4px; }
@@ -1766,6 +1771,7 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
   box-shadow: inset 0 0 0 3px #a76a3345, inset 0 0 22px #813b243a, 0 12px 28px #0006;
 }
 .challenge-card.classic-card::after { border: 0; inset: 4px; box-shadow: inset 0 0 0 1px #8f62304a; border-radius: 5px 4px 8px 3px; }
+.challenge-card.classic-card:has(.art-overflow) { overflow: visible; }
 .challenge-card.classic-card .challenge-art { border-radius: 3px 5px 2px 5px; }
 .challenge-card.classic-card .art-composition { border-radius: inherit; }
 .challenge-card.classic-card .art-composition[data-fade=true] {
@@ -1784,7 +1790,7 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
   transform: translate(-50%, -50%) rotate(45deg);
 }
 .challenge-card.classic-card .skulls img { filter: brightness(0) invert(.95) sepia(.28); }
-.challenge-card.classic-card .body { padding: 0 17px 7px; }
+.challenge-card.classic-card .body { padding: 0 17px 7px; z-index: 7; }
 .challenge-card.classic-card .name { margin-top: 1px; }
 .challenge-card.classic-card .desc { font-style: normal; }
 .challenge-card.classic-card .section { letter-spacing: .05em; }
@@ -1811,7 +1817,7 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
   .challenge-card { zoom: var(--challenge-print-scale, 1) !important; transform: none !important; overflow: visible !important; box-shadow: none !important; break-inside: auto !important; }
   .challenge-card .pair, .challenge-card .challenge-limit, .challenge-card .art-block { break-inside: avoid; }
   .challenge-card .section, .challenge-card .name { break-after: avoid; }
-  .challenge-card .art-edge { overflow: hidden; }
+  .challenge-card.ornate-card .art-edge { overflow: hidden; }
   .challenge-print + .challenge-print { break-before: page; }
 }
 
@@ -1861,12 +1867,13 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
 </style>
 <script id="challenge-code" type="text/plain">
 const challengeRoles = Object.freeze({
-  Aggressor: 'Agressor', Charge: 'Protegido', Countdown: 'Contagem Regressiva',
+  Aggressor: 'Agressor', Environment: 'Ambiente', Charge: 'Protegido', Countdown: 'Contagem Regressiva',
   Influence: 'Influência', Mystery: 'Mistério', Obstacle: 'Obstáculo',
   Pursuer: 'Perseguidor', Quarry: 'Presa', Sapper: 'Sabotador', Support: 'Suporte', Watcher: 'Vigia',
 });
 const roleHelp = {
-  Aggressor: 'Causa dano aos Heróis.', Charge: 'Precisa ser defendido.',
+  Aggressor: 'Causa dano aos Heróis.', Environment: 'Representa um lugar ou condições do entorno.',
+  Charge: 'Precisa ser defendido.',
   Countdown: 'Avança até um acontecimento.', Influence: 'Induz os Heróis a agir.',
   Mystery: 'Algo a descobrir.', Obstacle: 'Impede ou dificulta o progresso.',
   Pursuer: 'Tenta alcançar os Heróis.', Quarry: 'Algo ou alguém a alcançar.',
@@ -2210,6 +2217,28 @@ function addCard(linked, copy = false) {
   selectState();
   sync();
 }
+function removeCard(card) {
+  const name = card.label.trim() || viewData(card).name.trim();
+  const last = challenge.cards.length === 1;
+  const question = name ? `Remover a carta “${name}” do Desafio?` : 'Remover esta carta do Desafio?';
+  if (!confirm(last ? question + ' Uma carta em branco ficará no lugar.' : question)) return;
+
+  storeActive();
+  const index = challenge.cards.indexOf(card);
+  if (last) {
+    const blank = blankChallenge();
+    challenge.cards = blank.cards;
+    challenge.shared = blank.shared;
+    challenge.activeCard = blank.activeCard;
+  } else {
+    challenge.cards.splice(index, 1);
+    if (card.id === challenge.activeCard) {
+      challenge.activeCard = challenge.cards[Math.min(index, challenge.cards.length - 1)].id;
+    }
+  }
+  selectState();
+  sync();
+}
 function renderOrganizer() {
   challengeIdentity.replaceChildren(editorField('Nome na biblioteca (opcional)', challenge, 'label'),
     editorField('Cena, encontro ou aventura', challenge, 'scene'));
@@ -2252,6 +2281,7 @@ function renderOrganizer() {
         renderOrganizer();
         render();
       }, { title:(card.collapsed ? 'Expandir ' : 'Recolher ') + name }),
+      control('Remover', () => removeCard(card), { className:'challenge-remove-card', title:'Remover carta: ' + name }),
     ));
     cardList.append(entry);
   });
@@ -2292,17 +2322,9 @@ function renderSettings() {
     selectState();
     sync();
   });
-  const remove = control('Remover carta', () => {
-    if (!confirm('Remover esta carta do Desafio?')) return;
-    const index = challenge.cards.indexOf(card);
-    storeActive();
-    challenge.cards.splice(index, 1);
-    challenge.activeCard = challenge.cards[Math.max(0, index - 1)].id;
-    selectState();
-    sync();
-  }, { disabled:challenge.cards.length < 2 });
   activeSettings.replaceChildren(editorField('Rótulo desta carta no editor', card, 'label'), row(link,
-    control('Duplicar carta', () => addCard(card.linked, true)), remove),
+    control('Duplicar carta', () => addCard(card.linked, true)),
+    control('Remover carta', () => removeCard(card), { className:'challenge-remove-card' })),
     editorField('Epíteto', state, 'epithet'), roles, model,
     editorField('Largura da carta (px)', state, 'width', { type:'number', min:410, max:1050 }),
     editorField('Tamanho da fonte (%)', state, 'fontSize', { type:'number', min:75, max:150 }),
@@ -2538,10 +2560,19 @@ function renderArtwork(card, data, playing, printing) {
   const art = element('div', 'challenge-art art-block');
   const composition = element('div', 'art-composition');
   const editable = !playing && !printing && card.id === challenge.activeCard;
+  const mode = data.layers.cut.clipMode;
+  const directions = mode === 'outside-all' ? allowedEdges : allowedEdges.filter(edge => mode === 'outside-' + edge);
+  const fade = data.model === 'classic' && data.fade.enabled;
   if (data.layers.bg.url) composition.append(imageLayer(data.layers.bg, 'bg', editable));
   else if (!data.layers.cut.url) composition.append(element('div', 'art-placeholder', playing || printing ? '' : 'Adicione a ilustração'));
-  if (data.layers.cut.url) composition.append(imageLayer(data.layers.cut, 'cut', editable));
-  if (data.model === 'classic' && data.fade.enabled) {
+  art.append(composition);
+  if (data.layers.cut.url) {
+    // Keep the same foreground opacity on both sides of the frame when the cutout crosses it.
+    const foreground = fade && directions.length ? element('div', 'art-composition') : composition;
+    foreground.append(imageLayer(data.layers.cut, 'cut', editable));
+    if (foreground !== composition) art.append(foreground);
+  }
+  if (fade) {
     const span = 100 - data.fade.start;
     const a = Math.round(92 - .22 * data.fade.intensity) / 100;
     const b = Math.round(50 - .31 * data.fade.intensity) / 100;
@@ -2550,10 +2581,7 @@ function renderArtwork(card, data, playing, printing) {
       '%, rgba(0,0,0,' + a + ') ' + (data.fade.start + span * .36) +
       '%, rgba(0,0,0,' + b + ') ' + (data.fade.start + span * .73) + '%, transparent 100%)');
   }
-  art.append(composition);
   const edges = element('div', 'art-overflow');
-  const mode = data.layers.cut.clipMode;
-  const directions = mode === 'outside-all' ? allowedEdges : allowedEdges.filter(edge => mode === 'outside-' + edge);
   if (data.layers.cut.url) {
     for (const direction of directions) {
       const overflow = element('div', 'art-edge ' + direction);
@@ -3271,13 +3299,41 @@ const localWrites = `  async function write(id,data,meta,expected){
         tx.error||new Error('Não foi possível salvar a ficha.'));
       const put=()=>{
         sheets.put({...record,data:packed});
-        if(meta)tx.objectStore('catalog').put(meta);
+        if(meta)tx.objectStore('catalog').put({...meta,version:record.version});
       };
       if(!expected){put();return;}
       const current=sheets.get(id);
       current.onsuccess=()=>{
         if(!current.result||current.result.version!==expected.version){conflict=true;tx.abort();return;}
         put();
+      };
+    });
+  }
+`;
+const localRemovals = `  function remove(record){
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(['sheets','catalog'],'readwrite');
+      const sheets=tx.objectStore('sheets'), catalog=tx.objectStore('catalog');
+      let conflict=false;
+      tx.oncomplete=resolve;
+      tx.onabort=()=>reject(conflict ? new Error('A ficha mudou em outra janela. Reabra a Biblioteca para excluir a versão atual.') :
+        tx.error||new Error('Não foi possível excluir a ficha do dispositivo.'));
+      const check=catalog.get(record.id);
+      check.onsuccess=()=>{
+        const current=check.result;
+        if(!current||current.updated!==record.updated||current.version!==record.version||current.name!==record.name){
+          conflict=true;
+          tx.abort();
+          return;
+        }
+        sheets.delete(record.id);
+        catalog.delete(record.id);
+        const draft=sheets.get('draft');
+        draft.onsuccess=()=>{
+          if(draft.result?.activeSheet?.id===record.id){
+            sheets.put({...draft.result,activeSheet:null,untouched:false});
+          }
+        };
       };
     });
   }
@@ -3352,6 +3408,11 @@ const libraryTools = `  const binding=record=>({id:record.id,version:record.vers
   }
   window.sheetLibrary={
     currentId:()=>activeSheet?.id,
+    async flushDraft(){
+      if(!ready||busy)throw new Error('Aguarde a biblioteca local.');
+      await flush();
+      if(storageError)throw new Error(storageError);
+    },
     storageState(){
       const text=JSON.stringify(snapshot());
       const changed=activeSheet?savedText!==text:blankDraft!==text;
@@ -3379,6 +3440,34 @@ const libraryTools = `  const binding=record=>({id:record.id,version:record.vers
       busy=true;buttons();
       try{await saveNamed(activeSheet?.id||idForNew(),activeSheet);}
       finally{busy=false;buttons();notifyStorage();}
+    },
+    async deleteSaved(record){
+      if(!ready||busy)throw new Error('Aguarde a biblioteca local.');
+      const isOpen=activeSheet?.id===record.id;
+      const note=isOpen?' A ficha aberta ficará como rascunho neste dispositivo.':'';
+      if(!confirm('Excluir “'+record.name+'” deste dispositivo?'+note))return '';
+      busy=true;
+      buttons();
+      notifyStorage();
+      try{
+        await remove(record);
+        if(isOpen){
+          activeSheet=null;
+          savedText=null;
+          blankDraft=null;
+          dirty=true;
+          await flush();
+        }
+        await refresh('');
+        const feedback='Ficha excluída do dispositivo.'+
+          (isOpen&&storageError?' Exporte a ficha aberta para guardar o rascunho.':note);
+        report(feedback,Boolean(isOpen&&storageError));
+        return feedback;
+      }finally{
+        busy=false;
+        buttons();
+        notifyStorage();
+      }
     },
     async saveGame(record,data){
       const saved=await write(record.id,data,metadata(record.id,data),record);
@@ -3438,16 +3527,18 @@ function addSaveTools(editor,kind){
   .replace('/* Biblioteca local',()=>replacementTools+'\n/* Biblioteca local')
   .replace('let db=null, ready=false','let activeSheet=null,sheetEpoch=0;\n  let db=null, ready=false')
   .replace(/^  function write\(id,data,meta\).*\n/m,localWrites)
+  .replace(/^  function remove\(id\).*\n/m,localRemovals)
   .replace(/^  function read\(store,key\).*\n/m,match=>match+localAssetReads)
   .replace(/^  async function saveNamed\(id\).*\n/m,libraryTools)
   .replace(/^  function schedule\(\)\{.*\n  function flush\(\)\{.*\n/m,localDraftHooks)
   .replace(/^  \$\('localOpen'\)\.onclick=.*$/m,"  $('localOpen').onclick=()=>window.sheetLibrary.openCurrent(select.value).catch(error=>report(error.message,true));")
-  .replace('await remove(id);await refresh','await remove(id);if(activeSheet?.id===id){activeSheet=null;savedText=null;dirty=true;await flush()}await refresh')
+  .replace(/^  \$\('localDelete'\)\.onclick=.*$/m,"  $('localDelete').onclick=()=>{const record=entries.find(item=>item.id===select.value);if(record)window.sheetLibrary.deleteSaved(record).catch(error=>report(error.message,true));};")
   .replace('if(draft?.data)restore(draft.data);', `if(draft?.data){
     restore(draft.data);activeSheet=draft.activeSheet||null;draftText=JSON.stringify(snapshot());
     blankDraft=draft.untouched?draftText:null;
     const saved=activeSheet?await read('sheets',activeSheet.id):null;
     if(saved)savedText=JSON.stringify(saved.data)===JSON.stringify(draft.data)?draftText:JSON.stringify(saved.data);
+    else if(activeSheet){activeSheet=null;blankDraft=null;}
   }`)
   .replace('ready=true;buttons();report(draft?', 'ready=true;buttons();notifyStorage();report(draft?')
   .replace('ready=false;buttons();report(errorMessage(e),true)', 'ready=false;buttons();storageError=errorMessage(e);notifyStorage();report(storageError,true)')
@@ -3580,6 +3671,7 @@ const gameDialog = $('game-open-dialog');
 const gameCards = new Map();
 window.mistEditors = Object.freeze({
   source: editorDocument,
+  flushDrafts: () => Promise.all(keys.map(key => $(key).contentWindow.sheetLibrary.flushDraft())),
   normalizeChallenge: data => $('agressores').contentWindow.mistChallenge.normalize(data),
   current: kind => {
     const active = activeEditor();
@@ -3702,8 +3794,10 @@ async function saveEditor(frame, shortcut = false) {
 
 const sheetLibraryDialog = $('sheet-library-dialog');
 let libraryVersion = 0;
+let libraryAccountRefresh = false;
 async function refreshSheetLibrary(feedback = '') {
   const version = ++libraryVersion;
+  libraryAccountRefresh = false;
   const kind = activeEditor().dataset.kind || activeEditor().id;
   $('sheet-library-title').textContent = kind === 'herois' ? 'Biblioteca de Heróis' : 'Biblioteca de Desafios';
   const library = $(kind).contentWindow.sheetLibrary;
@@ -3722,6 +3816,11 @@ async function refreshSheetLibrary(feedback = '') {
     busy = value;
     for (const control of list.querySelectorAll('button')) control.disabled = value;
     source.disabled = value;
+  }
+  function finish() {
+    if (version !== libraryVersion) return;
+    setBusy(false);
+    if (libraryAccountRefresh && current()) void refreshSheetLibrary(status.textContent);
   }
   function append(entries) {
     for (const entry of entries) {
@@ -3745,11 +3844,12 @@ async function refreshSheetLibrary(feedback = '') {
         } catch (error) {
           status.textContent = error.message || 'Não foi possível abrir a ficha.';
         } finally {
-          if (version === libraryVersion) setBusy(false);
+          finish();
         }
       }));
       if (entry.remove) {
-        const remove = gameButton('Excluir da nuvem', async () => {
+        const removeLabel = entry.removeLabel || 'Excluir da nuvem';
+        const remove = gameButton(removeLabel, async () => {
           if (busy || !current()) return;
           setBusy(true);
           try {
@@ -3758,12 +3858,14 @@ async function refreshSheetLibrary(feedback = '') {
           } catch (error) {
             if (current()) status.textContent = error.message || 'Não foi possível excluir a ficha.';
           } finally {
-            if (version === libraryVersion) setBusy(false);
+            finish();
           }
         });
         remove.className = 'sheet-library-remove';
+        remove.setAttribute('aria-label', removeLabel + ' “' + entry.name + '”');
         controls.append(remove);
       }
+      for (const control of controls.children) control.disabled = busy;
       item.append(label, controls);
       list.append(item);
     }
@@ -3784,6 +3886,8 @@ async function refreshSheetLibrary(feedback = '') {
         name: record.name, source: state.id === record.id && state.changed ? 'Alterações por salvar · Dispositivo' : 'Neste dispositivo',
         tone: state.id === record.id && state.changed ? 'pending' : 'saved',
         open: () => openLocal(record.id),
+        removeLabel: 'Excluir do dispositivo',
+        remove: () => library.deleteSaved(record),
       }));
       if (!state.id && state.changed) {
         entries.unshift({ name: 'Rascunho aberto', source: 'Neste dispositivo', tone: 'pending', open: () => openLocal() });
@@ -3797,13 +3901,14 @@ async function refreshSheetLibrary(feedback = '') {
   if (cloud) {
     status.textContent = 'Consultando a nuvem…';
     const entries = await cloud;
-    if (!current() || busy) return;
+    if (!current()) return;
     if (entries.failed) cloudError = 'Não foi possível consultar as fichas da conta.';
     else {
       append(entries);
       if (entries.offline) cloudError = 'Nuvem indisponível. As pendências deste dispositivo ainda podem ser abertas.';
     }
   }
+  if (busy && status.textContent !== 'Consultando a nuvem…') return;
   status.textContent = feedback || localError || cloudError ||
     (!list.children.length ? filter === 'cloud' && !hasCloud ? 'Entre na conta para acessar as fichas da nuvem.' : 'Nenhuma ficha encontrada.' : '');
 }
@@ -3817,7 +3922,10 @@ function openSheetLibrary() {
 }
 document.addEventListener('sheetaccountchange', () => {
   updateSaveBar(activeEditor());
-  if (sheetLibraryDialog.open) void refreshSheetLibrary();
+  const source = $('sheet-library-source');
+  if (!sheetLibraryDialog.open || source.value === 'local') return;
+  if (source.disabled) libraryAccountRefresh = true;
+  else void refreshSheetLibrary();
 });
 for (const event of ['online','offline']) window.addEventListener(event, () => updateSaveBar(activeEditor()));
 
@@ -4043,11 +4151,17 @@ function handleGameEscape(event){
  }
 }
 function handleEditorShortcut(event){
- if(event.defaultPrevented||event.isComposing||event.repeat||
-    !(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey||
-    document.body.classList.contains('game-view')||document.querySelector('dialog[open]'))return;
+ if(event.defaultPrevented||event.isComposing||event.repeat||document.body.classList.contains('game-view')||
+    document.querySelector('dialog[open]'))return;
  const doc=activeEditor()?.contentDocument;
  if(!doc||doc.querySelector('dialog[open]'))return;
+ const openLink=$('open-link');
+ if(event.code==='KeyO'&&event.altKey&&event.shiftKey&&!event.ctrlKey&&!event.metaKey&&openLink){
+  event.preventDefault();
+  openLink.click();
+  return;
+ }
+ if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey)return;
  const key=event.key.toLowerCase();
  const button=doc.getElementById(key==='s'?'save-sheet':key==='p'?'print':'');
  if(!button)return;
