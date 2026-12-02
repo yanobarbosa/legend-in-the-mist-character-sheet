@@ -56,6 +56,8 @@ A importação abre automaticamente os JSONs anteriores de Agressores como Desaf
 
 Abra **Biblioteca → Biblioteca de ilustrações** para importar, pesquisar e consultar miniaturas, dimensões e fichas locais relacionadas. Nos controles de arte de um Herói, Desafio ou Tema de História, use **Usar ilustração da biblioteca** para reaproveitar uma imagem.
 
+Em **Editar tema → Ilustração**, arraste a imagem na prévia para reposicioná-la. Os controles também ajustam escala, rotação, opacidade, encaixe e recorte. **Restaurar ajustes** repõe a composição inicial da imagem.
+
 O armazenamento local usa Blobs e deduplica os arquivos pelo conteúdo. Fichas, rascunhos da conta e cenas usam referências internas quando gravados. A exportação JSON inclui os bytes das ilustrações incorporadas e os ajustes de composição. Links de imagem continuam dependendo da origem. Para publicar, o app recompõe o JSON com a arte e continua sujeito ao limite de 900 KB do app para fichas da conta.
 
 ## Sincronização de fichas

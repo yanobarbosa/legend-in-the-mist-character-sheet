@@ -112,6 +112,23 @@
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr)); gap: 8px;
 }
 .mist-theme-art-settings > label { display: grid; gap: 4px; min-width: 0; }
+.mist-theme-art-preview {
+  margin-block: 8px; padding: 8px;
+  border: 1px solid #5e4d38; border-radius: 5px; background: #24201b;
+}
+.mist-theme-art-area { overflow: hidden; margin: -8px -8px 0; padding: 8px; }
+.mist-theme-art-preview .mist-story-art {
+  display: grid; place-items: center; width: min(100%, 260px); margin: 0 auto;
+  outline: 1px solid #6f5a40;
+  background: repeating-conic-gradient(#312922 0 25%, #27221d 0 50%) 50% / 16px 16px;
+}
+.mist-theme-art-preview .mist-story-art:has(img:not([hidden])) { cursor: grab; touch-action: none; }
+.mist-theme-art-preview .mist-story-art:active:has(img:not([hidden])) { cursor: grabbing; }
+.mist-theme-art-preview img { position: absolute; inset: 0; pointer-events: none; }
+.mist-theme-art-preview [hidden] { display: none; }
+.mist-theme-art-placeholder, .mist-theme-art-preview p { color: #d6bd98; font-size: 12px; text-align: center; }
+.mist-theme-art-placeholder { padding: 8px; }
+.mist-theme-art-preview p { margin: 0; }
 .mist-story-theme-form > button[type=submit] { justify-self: end; }
 .mist-growth-progress {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 0;

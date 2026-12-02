@@ -369,15 +369,96 @@ try {
     const dialog = doc.querySelector('.mist-story-dialog');
     dialog.querySelector('details').open = true;
     if (dialog.scrollWidth > dialog.clientWidth + 1) throw Error('Os controles da ilustração vazaram do diálogo');
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 72;
+    const paint = canvas.getContext('2d');
+    paint.fillStyle = '#348f99';
+    paint.fillRect(0, 0, 48, 72);
+    paint.fillStyle = '#f4d39a';
+    paint.fillRect(9, 9, 30, 35);
+    const url = dialog.querySelector('[aria-label="URL da ilustração"]');
+    url.value = canvas.toDataURL();
+    url.dispatchEvent(new Event('change'));
+    if (!dialog.querySelector('.mist-theme-art-preview img').src.startsWith('data:image/png')) {
+      throw Error('O link não carregou na prévia do Tema');
+    }
+  });
+  await evaluate(async () => {
+    const editor = document.getElementById('herois').contentWindow;
+    const dialog = editor.document.querySelector('.mist-story-dialog');
+    const image = dialog.querySelector('.mist-theme-art-preview img');
+    const imageUrl = image.src;
+    [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Remover ilustração').click();
+    if (!image.hidden || image.hasAttribute('src')) throw Error('Remover não limpou a prévia');
+    const blob = await fetch(imageUrl).then(response => response.blob());
+    const file = dialog.querySelector('[type=file]');
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([blob], 'Ilustração do tema de teste.png', { type: 'image/png' }));
+    file.files = transfer.files;
+    file.dispatchEvent(new Event('change'));
+  });
+  await until(() => evaluate(() => {
+    const image = document.getElementById('herois').contentDocument.querySelector('.mist-theme-art-preview img');
+    return !image.hidden && image.complete && image.naturalWidth === 48;
+  }), 'O arquivo local não carregou na prévia do Tema');
+  const dragPoint = await evaluate(() => {
+    const editor = document.getElementById('herois');
+    const dialog = editor.contentDocument.querySelector('.mist-story-dialog');
+    const frame = dialog.querySelector('.mist-theme-art-preview .mist-story-art');
+    const horizontal = dialog.querySelector('[aria-label="Posição horizontal (px)"]');
+    horizontal.value = '27';
+    horizontal.dispatchEvent(new Event('input'));
+    [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Restaurar ajustes').click();
+    if (horizontal.value !== '0' || frame.querySelector('img').hidden) throw Error('Restaurar ajustes mudou a imagem ou manteve a posição');
+    frame.scrollIntoView({ block: 'center' });
+    const rect = frame.getBoundingClientRect();
+    const offset = editor.getBoundingClientRect();
+    return { x:offset.left + rect.left + rect.width / 2, y:offset.top + rect.top + rect.height / 2 };
+  });
+  const targetPoint = { x:dragPoint.x + 22, y:dragPoint.y + 14 };
+  await call('Input.dispatchTouchEvent', { type:'touchStart', touchPoints:[dragPoint] });
+  await call('Input.dispatchTouchEvent', { type:'touchMove', touchPoints:[targetPoint] });
+  await call('Input.dispatchTouchEvent', { type:'touchEnd', touchPoints:[] });
+  await evaluate(() => {
+    const doc = document.getElementById('herois').contentDocument;
+    const dialog = doc.querySelector('.mist-story-dialog');
+    const input = label => dialog.querySelector(`[aria-label="${label}"]`);
+    if (input('Posição horizontal (px)').value !== '22' || input('Posição vertical (px)').value !== '14') {
+      throw Error('Arrastar não atualizou a posição da imagem no Tema');
+    }
+    for (const [label, value] of [['Encaixe', 'contain'], ['Escala (%)', '125'], ['Rotação (°)', '12'], ['Opacidade (%)', '75']]) {
+      const field = input(label);
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    }
+    input('Recortar ao quadro').click();
+    const image = dialog.querySelector('.mist-theme-art-preview img');
+    if (image.style.objectFit !== 'contain' || image.style.opacity !== '0.75' ||
+        image.style.transform !== 'translate(22px, 14px) scale(1.25) rotate(12deg)' || image.parentElement.dataset.clip !== 'false') {
+      throw Error('Os ajustes não foram aplicados à prévia do Tema');
+    }
   });
   await screenshot('tema-de-historia-ilustracao-mobile.png');
+  await evaluate(() => {
+    const dialog = document.getElementById('herois').contentDocument.querySelector('.mist-story-dialog');
+    dialog.querySelector('[aria-label="Nome do tema"]').value = 'Tema de teste';
+    dialog.querySelector('footer [type=submit]').click();
+  });
+  await until(() => evaluate(() => !document.getElementById('herois').contentDocument.querySelector('.mist-story-dialog').open),
+    'O Tema com a ilustração ajustada não salvou');
   await evaluate(original => {
     const editor = document.getElementById('herois').contentWindow;
     const dialog = editor.document.querySelector('.mist-story-dialog');
-    dialog.querySelector('[aria-label="Nome do tema"]').value = 'Tema de teste';
-    dialog.querySelector('footer [type=submit]').click();
     if (dialog.open || !editor.document.querySelector('#hero-story-themes').textContent.includes('Tema de teste')) {
       throw Error('O botão do rodapé não salvou o Tema');
+    }
+    const theme = editor.sheetSnapshot.snapshot().story.themes.find(theme => theme.name === 'Tema de teste');
+    const image = editor.document.querySelector('#hero-story-themes .mist-story-art img');
+    const { artSettings: { x, y, scale, rotation, opacity, clip, fit } } = theme;
+    if (x !== 22 || y !== 14 || scale !== 125 || rotation !== 12 || opacity !== 75 || clip || fit !== 'contain' ||
+        image.style.objectFit !== 'contain' || !theme.art.startsWith('data:image/png')) {
+      throw Error('A carta não conservou a imagem e a composição escolhidas');
     }
     editor.sheetSnapshot.restore(original);
   }, originalHero);

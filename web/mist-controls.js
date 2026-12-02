@@ -204,14 +204,23 @@
   }
 
   const artUrl = value => /^(?:https?:\/\/|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(value || '');
-  const artDefaults = { x: 0, y: 0, scale: 100, rotation: 0, opacity: 100, clip: true };
+  const artFits = { cover:'Preencher', contain:'Ajustar inteira', fill:'Esticar' };
+  const artDefaults = { x: 0, y: 0, scale: 100, rotation: 0, opacity: 100, clip: true, fit: 'cover' };
   const artSettings = settings => ({
     x: Number(settings?.x) || 0, y: Number(settings?.y) || 0,
     scale: Math.max(1, Math.min(500, Number(settings?.scale) || 100)),
     rotation: Number(settings?.rotation) || 0,
     opacity: Number.isFinite(Number(settings?.opacity)) ? Math.max(0, Math.min(100, Number(settings.opacity))) : 100,
     clip: settings?.clip !== false,
+    fit: Object.hasOwn(artFits, settings?.fit) ? settings.fit : artDefaults.fit,
   });
+  function applyThemeArt(frame, image, settings) {
+    frame.dataset.clip = String(settings.clip);
+    image.style.objectFit = settings.fit;
+    image.style.transform = 'translate(' + settings.x + 'px, ' + settings.y + 'px) scale(' +
+      settings.scale / 100 + ') rotate(' + settings.rotation + 'deg)';
+    image.style.opacity = settings.opacity / 100;
+  }
 
   function fitStoryTitles(root) {
     for (const title of root.querySelectorAll('.mist-story-title')) {
@@ -241,13 +250,9 @@
     if (!options.compact && artUrl(theme.art)) {
       const art = node(doc, 'div', '', 'mist-story-art');
       const image = node(doc, 'img');
-      const settings = artSettings(theme.artSettings);
-      art.dataset.clip = String(settings.clip);
       image.src = theme.art;
       image.alt = '';
-      image.style.transform = 'translate(' + settings.x + 'px, ' + settings.y + 'px) scale(' +
-        settings.scale / 100 + ') rotate(' + settings.rotation + 'deg)';
-      image.style.opacity = settings.opacity / 100;
+      applyThemeArt(art, image, artSettings(theme.artSettings));
       art.append(image);
       card.append(art);
     }
@@ -313,50 +318,139 @@
     file.accept = 'image/png,image/jpeg,image/webp,image/gif';
     const artFields = node(doc, 'details', '', 'mist-form-section');
     artFields.append(node(doc, 'summary', 'Ilustração'), field(doc, 'URL da ilustração', art), field(doc, 'Arquivo de ilustração', file));
-    const config = { ...artDefaults, ...artSettings(values.artSettings) };
+    const config = artSettings(values.artSettings);
     const geometry = {};
     const grid = node(doc, 'div', '', 'mist-theme-art-settings');
-    for (const [key, label] of Object.entries({ x:'Posição horizontal (px)', y:'Posição vertical (px)', scale:'Escala (%)',
-      rotation:'Rotação (°)', opacity:'Opacidade (%)', clip:'Recortar ao quadro' })) {
-      const control = input(doc, label, key === 'clip' ? '' : config[key]);
-      control.type = key === 'clip' ? 'checkbox' : 'number';
-      if (key === 'clip') control.checked = config.clip;
-      if (key === 'scale') { control.min = 1; control.max = 500; }
-      if (key === 'opacity') { control.min = 0; control.max = 100; }
+    for (const [key, label, limits] of [['x','Posição horizontal (px)'], ['y','Posição vertical (px)'],
+      ['scale','Escala (%)',[1, 500]], ['rotation','Rotação (°)'], ['opacity','Opacidade (%)',[0, 100]]]) {
+      const control = input(doc, label, config[key]);
+      control.type = 'number';
+      control.step = 'any';
+      if (limits) [control.min, control.max] = limits;
       geometry[key] = control;
-      if (key !== 'clip') grid.append(field(doc, label, control));
+      grid.append(field(doc, label, control));
     }
-    artFields.append(grid, field(doc, 'Recortar ao quadro', geometry.clip));
+    geometry.fit = select(doc, 'Encaixe', Object.entries(artFits), config.fit);
+    geometry.clip = input(doc, 'Recortar ao quadro');
+    geometry.clip.type = 'checkbox';
+    geometry.clip.checked = config.clip;
+    grid.append(field(doc, 'Encaixe', geometry.fit));
+
+    const preview = node(doc, 'div', '', 'mist-theme-art-preview');
+    const frame = node(doc, 'div', '', 'mist-story-art');
+    const image = node(doc, 'img');
+    image.alt = '';
+    image.draggable = false;
+    const placeholder = node(doc, 'span', 'Prévia da ilustração', 'mist-theme-art-placeholder');
+    frame.append(image, placeholder);
+    const area = node(doc, 'div', '', 'mist-theme-art-area');
+    area.append(frame);
+    const hint = node(doc, 'p', 'Arraste a imagem para reposicionar.');
+    preview.append(area, hint);
+
+    const settingsFromControls = () => artSettings(Object.fromEntries(Object.entries(geometry).map(([key, control]) =>
+      [key, key === 'clip' ? control.checked : control.value])));
+    const draw = () => applyThemeArt(frame, image, settingsFromControls());
+    for (const control of Object.values(geometry)) control.addEventListener('input', draw);
+
+    let drag;
+    frame.onpointerdown = event => {
+      if (event.button !== 0 || image.hidden || drag) return;
+      frame.setPointerCapture(event.pointerId);
+      const { x, y } = settingsFromControls();
+      drag = { id:event.pointerId, x, y, startX:event.clientX, startY:event.clientY };
+    };
+    frame.onpointermove = event => {
+      if (event.pointerId !== drag?.id) return;
+      geometry.x.value = Math.round(drag.x + event.clientX - drag.startX);
+      geometry.y.value = Math.round(drag.y + event.clientY - drag.startY);
+      draw();
+    };
+    frame.onlostpointercapture = () => { drag = undefined; };
+
     let keep = source.startsWith('data:') ? source : '';
     const owner = doc.defaultView.mistAssetOwner || (doc.defaultView === window ? window.mistTable?.assetOwner() : '') || '';
+    const status = node(doc, 'p', '', 'mist-story-feedback');
+    status.setAttribute('role', 'status');
+    function showImage(url) {
+      image.hidden = !url;
+      placeholder.hidden = Boolean(url);
+      hint.hidden = !url;
+      placeholder.textContent = 'Prévia da ilustração';
+      if (url) image.src = url;
+      else image.removeAttribute('src');
+    }
+    image.onerror = () => {
+      if (!image.hasAttribute('src')) return;
+      image.hidden = true;
+      hint.hidden = true;
+      placeholder.hidden = false;
+      placeholder.textContent = 'Não foi possível carregar a imagem.';
+    };
+    const urlFromField = () => art.value.trim() || keep;
+    function updateUrl() {
+      status.textContent = '';
+      if (art.value.trim()) file.value = '';
+      const url = urlFromField();
+      showImage(artUrl(url) ? url : '');
+      if (url && !artUrl(url)) status.textContent = 'Use um link direto para a imagem.';
+    }
+    art.addEventListener('change', updateUrl);
+    file.addEventListener('change', async () => {
+      const selected = file.files[0];
+      if (!selected) { updateUrl(); return; }
+      status.textContent = '';
+      showImage('');
+      try {
+        const url = await window.MistAssets.toDataUrl(selected);
+        if (file.files[0] === selected && form.isConnected) showImage(url);
+      } catch (error) {
+        if (file.files[0] === selected) status.textContent = error.message || 'Não foi possível abrir a imagem.';
+      }
+    });
+
     const actions = node(doc, 'div', '', 'mist-controls');
     actions.append(button(doc, 'Usar ilustração da biblioteca', async () => {
       const image = await window.MistAssetLibrary.choose(owner);
-      if (!image) return;
+      if (!image || !form.isConnected) return;
       keep = image;
       art.value = '';
       file.value = '';
-      status.textContent = 'Ilustração selecionada.';
+      updateUrl();
+    }), button(doc, 'Remover ilustração', () => {
+      keep = '';
+      art.value = '';
+      file.value = '';
+      updateUrl();
     }));
-    if (source) actions.append(button(doc, 'Remover ilustração', () => { keep = ''; art.value = ''; file.value = ''; }));
-    artFields.append(actions);
+    artFields.append(actions, preview, grid, field(doc, 'Recortar ao quadro', geometry.clip),
+      button(doc, 'Restaurar ajustes', () => {
+        for (const [key, control] of Object.entries(geometry)) {
+          if (key === 'clip') control.checked = artDefaults.clip;
+          else control.value = artDefaults[key];
+        }
+        draw();
+      }));
+    artFields.open = Boolean(source);
+    updateUrl();
+    draw();
+
     const submit = node(doc, 'button', 'Salvar tema');
     submit.type = 'submit';
     submit.dataset.variant = 'primary';
-    const status = node(doc, 'p', '', 'mist-story-feedback');
-    status.setAttribute('role', 'status');
     form.append(field(doc, 'Nome do tema', name), field(doc, 'Descrição', description), artFields, status, submit);
     form.onsubmit = async event => {
       event.preventDefault();
       if (!name.value.trim()) { name.focus(); return; }
+      if (submit.disabled) return;
       submit.disabled = true;
       try {
         const selected = file.files[0];
-        const image = selected ? await window.MistAssets.importFile(selected, owner) : art.value.trim() || keep;
+        const settings = settingsFromControls();
+        const image = selected ? await window.MistAssets.importFile(selected, owner) : urlFromField();
         if (image && !artUrl(image)) throw new Error('Use uma URL de imagem ou um arquivo PNG, JPEG, WebP ou GIF.');
         save({ name:name.value.trim(), description:description.value.trim(), art:image,
-          artSettings:artSettings(Object.fromEntries(Object.entries(geometry).map(([key, control]) =>
-            [key, key === 'clip' ? control.checked : control.value]))) });
+          artSettings:settings });
       } catch (error) { status.textContent = error.message; }
       finally { submit.disabled = false; }
     };
