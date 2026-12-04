@@ -8,6 +8,7 @@ const assets = [entry, url('manifest.webmanifest'), url('favicon.ico'), url('reg
   url('mist-sessions-ui.js'), url('sheet-drafts.js'), url('sheet-diff.js'),
   url('icons/icon-192.png'), url('icons/icon-512.png'),
   url('mist-rules.js'), url('mist-controls.js'), url('mist-growth.js'), url('mist-growth-ui.js'),
+  url('mist-hero-card.js'), url('mist-hero-card.css'),
   url('mist-play.js'), url('mist-play-ui.js'), url('mist-review.js'),
   url('mist-expedition.js'), url('mist-preparation.js'), url('mist-campaign-tools.js'),
   url('mist-assets.js'), url('mist-assets-ui.js'),

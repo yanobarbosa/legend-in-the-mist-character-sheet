@@ -24,7 +24,7 @@ const assets = ['manifest.webmanifest', 'favicon.ico', 'register.js', 'campaigns
   'campaign-store.js', 'mist-session-store.js', 'mist-sessions-ui.js', 'sheet-drafts.js', 'sheet-diff.js',
   'desktop-signin.html', 'desktop-signin.js',
   'desktop-signin.css', 'icons/icon-192.png', 'icons/icon-512.png',
-  'mist-rules.js', 'mist-controls.js', 'mist-growth.js', 'mist-growth-ui.js',
+  'mist-rules.js', 'mist-controls.js', 'mist-growth.js', 'mist-growth-ui.js', 'mist-hero-card.js', 'mist-hero-card.css',
   'mist-play.js', 'mist-play-ui.js', 'mist-review.js', 'mist-assets.js', 'mist-assets-ui.js',
   'mist-expedition.js', 'mist-preparation.js', 'mist-campaign-tools.js',
   'mist-table.css', 'mist-table.js'];

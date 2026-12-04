@@ -117,9 +117,11 @@ body.game-view #navigation { display: none; }
 }
 </style>
 <link id="mist-table-styles" rel="stylesheet" href="./web/mist-table.css">
+<link id="mist-hero-card-styles" rel="stylesheet" href="./web/mist-hero-card.css">
 <script src="./web/mist-rules.js"></script>
 <script src="./web/mist-controls.js"></script>
 <script src="./web/mist-growth.js"></script>
+<script defer src="./web/mist-hero-card.js"></script>
 <script defer src="./web/mist-growth-ui.js"></script>
 <script src="./web/mist-play.js"></script>
 <script src="./web/mist-review.js"></script>
@@ -1320,6 +1322,13 @@ makePrintDoc = function () {
   return start.replace('</body>', () => page.outerHTML + '</body>');
 };
 refreshHeroStoryCards();
+const heroCardPreviewBar = document.querySelector('.editor-previewbar');
+if (heroCardPreviewBar) {
+  const cardView = storyUI.button(document, 'Carta de Herói', () =>
+    parent.MistHeroCard.open(getData(), { background:originalBg }));
+  cardView.className = 'editor-hero-card-button';
+  heroCardPreviewBar.querySelector('#zoom').before(cardView);
+}
 </script>
 <style id="editor-interface" media="not all">
 :root {
@@ -1518,6 +1527,13 @@ body:not(.play-mode)[data-editor="herois"] #workspace.editor-workspace { padding
 body[data-editor="herois"] .editor-previewbar { margin-inline: -20px; padding-inline: 20px; }
 .editor-previewbar label { font-size: 12px; font-weight: 600; }
 .editor-previewbar select { min-height: 29px; padding: 3px 7px; width: auto; }
+.editor-hero-card-button {
+  margin-inline-start: auto; min-height: 29px; padding: 4px 8px;
+  border: 1px solid #796345; border-radius: 5px; background: #493927; color: #f6ddba;
+  font: 650 12px/1.35 var(--mist-interface-font); cursor: pointer; white-space: nowrap;
+}
+.editor-hero-card-button:hover { background: #57452f; }
+.editor-hero-card-button:focus-visible { outline: 2px solid var(--editor-focus); outline-offset: 2px; }
 
 .editor-pane-switch { display: none; }
 @media (max-width: 740px) {
@@ -3702,6 +3718,8 @@ window.mistEditors = Object.freeze({
     return tables.flat();
   },
   stylesheet: () => $('mist-table-styles').href,
+  heroBackground: () => $('herois').contentWindow.getComputedStyle($('herois').contentDocument.documentElement)
+    .getPropertyValue('--land').trim(),
 });
 let openingGameSheet = false;
 let leavingGame = false;

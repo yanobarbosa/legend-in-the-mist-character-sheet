@@ -937,6 +937,10 @@
       report('Revisão enviada ao jogador.');
     })));
     else if (isSheet(element)) controls.append(button('Abrir ficha completa', () => viewSheet(element)));
+    if (element.type === 'hero' && heroSource(element)) controls.append(button('Carta de Herói', () => {
+      const data = isCampaignHero(element) ? element.sessionHero || heroSource(element) : rules.heroSheet(scene, element);
+      window.MistHeroCard.open(data, { name:ownerName(element), background:editors.heroBackground() });
+    }));
     if (element.type === 'hero' && !isCampaignHero(element)) controls.append(button('Exportar ficha da cena', () =>
       download(rules.heroSheet(scene, element), ownerName(element).replace(/[\\/:*?"<>|]/g, '-') + '.json')));
     if (!isSheet(element)) controls.append(button('Editar', () => addElement(element)));

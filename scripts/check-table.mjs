@@ -594,10 +594,12 @@ try {
     hero.sheetSnapshot.restore({
       version:1,
       fields:{ nome:'Soryan Velmort', titulo:'Estudante da Arcanuum', mochila_1:'Ferramentas de cirurgião',
-        tema_1_titulo:'Suturado', tema_2_titulo:'Suturador', tema_3_titulo:'Meticuloso',
+        tema_1_titulo:'Suturado', tema_1_poder_1:'Suturas resistentes', tema_1_fraqueza_1:'Cicatrizes visíveis',
+        tema_1_missao:'Manter a comitiva a salvo', tema_2_titulo:'Suturador', tema_3_titulo:'Meticuloso',
         tema_4_titulo:'Estudante da Arcanuum', condicao_1:'Ferido', condicao_2:'Cansado' },
       virtues:['origem','aventura','origem','origem'],
-      checks:{ condicao_1_2:true, condicao_1_4:true, promessa_1:true },
+      checks:{ condicao_1_2:true, condicao_1_4:true, promessa_1:true, tema_1_poder_1_burn:true, tema_1_melhoria_1:true },
+      extraThemes:[{ id:'coragem-teste', fields:{ titulo:'Coragem renovada' }, checks:{}, virtue:'grandeza' }],
       supplement:{
         relationships:[{ companion:'Elenya', relationship:'Confiança' }],
         quintessences:[{ name:'Recordação', description:'Uma ideia permanece.' }],
@@ -610,6 +612,67 @@ try {
   });
   console.log('OK biblioteca');
   await screenshot('ficha-heroi.png');
+  await evaluate(() => document.getElementById('herois').contentDocument.querySelector('.editor-hero-card-button').click());
+  await evaluate(() => {
+    const card = document.querySelector('.mist-hero-card-dialog[open] .mist-hero-card');
+    if (card.querySelectorAll('.mist-hero-theme').length !== 4 || !card.textContent.includes('Ferramentas de cirurgião') ||
+        card.querySelector('.mist-hero-tag[data-burned=true]')?.textContent !== 'Suturas resistentes') {
+      throw Error('A frente da carta não trouxe o resumo da ficha');
+    }
+  });
+  await screenshot('carta-de-heroi-frente.png');
+  await size(390,844,true);
+  await evaluate(() => {
+    const dialog = document.querySelector('.mist-hero-card-dialog');
+    [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Ver verso').click();
+    const card = dialog.querySelector('[data-side=back]');
+    if (!card.textContent.includes('Manter a comitiva a salvo') || !card.querySelector('[aria-label="Promessa 1 de 5"]') ||
+        !card.querySelector('[aria-label="Melhoria 1 de 3"]') || dialog.scrollWidth > dialog.clientWidth + 1) {
+      throw Error('O verso da carta não conservou a missão e as trilhas em tela estreita');
+    }
+  });
+  await screenshot('carta-de-heroi-verso.png');
+  await size(1440,1000);
+  await evaluate(() => {
+    const dialog = document.querySelector('.mist-hero-card-dialog');
+    const select = dialog.querySelector('select');
+    select.value = '1';
+    select.dispatchEvent(new Event('change'));
+    if (dialog.querySelector('.mist-hero-theme h3').textContent.toLowerCase() !== 'coragem renovada') {
+      throw Error('O quinto Tema não ganhou outra carta');
+    }
+  });
+  if (process.env.MIST_PREVIEWS) {
+    const point = await evaluate(() => {
+      const open = window.open;
+      window.open = (...args) => {
+        window.open = open;
+        const popup = open(...args);
+        if (popup) popup.print = () => {};
+        return popup;
+      };
+      const button = document.querySelector('.mist-hero-card-dialog [data-variant=primary]');
+      button.scrollIntoView({ block:'nearest' });
+      const box = button.getBoundingClientRect();
+      return { x:box.x + box.width / 2, y:box.y + box.height / 2 };
+    });
+    await call('Input.dispatchMouseEvent', { type:'mousePressed', button:'left', clickCount:1, ...point });
+    await call('Input.dispatchMouseEvent', { type:'mouseReleased', button:'left', clickCount:1, ...point });
+    const popup = await until(async () => (await send('Target.getTargets')).targetInfos.find(target =>
+      target.title === 'Cartas de Herói · Soryan Velmort'), 'A impressão da carta não abriu');
+    const print = await attach(send, popup.targetId);
+    await until(() => print.evaluate(() => getComputedStyle(document.querySelector('.mist-hero-card-stage')).containerType === 'inline-size'),
+      'Estilos da impressão da carta não carregaram');
+    assert.equal(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card')).map(card => card.dataset.side).join()),
+      'front,back,front,back');
+    if (!desktop) {
+      const { data } = await print.call('Page.printToPDF', { printBackground:true, preferCSSPageSize:true });
+      await writeFile(process.env.MIST_PREVIEWS + '/cartas-de-heroi.pdf', Buffer.from(data, 'base64'));
+    }
+    await send('Target.closeTarget', { targetId:popup.targetId });
+  }
+  await evaluate(() => document.querySelector('.mist-hero-card-dialog').close());
+  console.log('OK Carta de Herói');
   await evaluate(()=>{
     const frame=document.getElementById('agressores');
     [...frame.contentDocument.querySelectorAll('button')].find(button=>button.textContent==='Moderador').click();
@@ -675,6 +738,12 @@ try {
   await until(()=>evaluate(()=>item('hero')?.textContent.includes('Soryan')),'Herói não foi adicionado');
   await evaluate(()=>{
     const hero=item('hero');
+    press(hero, 'Carta de Herói');
+    const card = document.querySelector('.mist-hero-card-dialog[open]');
+    if (!card?.querySelector('.mist-hero-card-title').textContent.includes('Soryan Velmort')) {
+      throw Error('A Mesa não abriu o resumo do Herói vinculado');
+    }
+    press(card, 'Fechar');
     newTag(hero,'Ritual necromântico preparado');
     press(table,'Adicionar Desafio aberto');
     press(table,'Adicionar Desafio aberto');
