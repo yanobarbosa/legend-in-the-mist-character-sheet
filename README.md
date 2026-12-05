@@ -158,11 +158,11 @@ No aplicativo instalado, passe o mesmo argumento `--preview-url=...` ao executá
 
 O aplicativo desktop abre em janela própria e usa o mesmo editor, layout e fluxos do navegador. O primeiro acesso exige conexão. Depois de carregar o editor, as funções locais podem ser usadas offline com o cache do aplicativo. Em ambos, **Atualizar app** aparece quando há um build novo disponível e guarda os rascunhos antes de recarregar. Os dados locais do desktop ficam em um perfil próprio. Use a sincronização da conta ou transfira fichas locais por JSON para levá-las entre o navegador e o desktop.
 
-Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.4.0. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
+Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.4.1. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
 
-- No **Windows**, abra `Legend-in-the-Mist-Setup-1.4.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
-- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.4.0-x86_64.pkg.tar.zst`.
-- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.4.0-amd64.deb`.
+- No **Windows**, abra `Legend-in-the-Mist-Setup-1.4.1-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
+- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.4.1-x86_64.pkg.tar.zst`.
+- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.4.1-amd64.deb`.
 
 O atalho **Alt+Shift+O** abre a caixa **Abrir link** no navegador e no desktop. No desktop, **Ctrl+Shift+O** também abre o link já copiado. Pressione **Alt** para exibir o menu nativo no Linux ou no Windows.
 

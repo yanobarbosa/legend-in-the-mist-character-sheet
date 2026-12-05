@@ -1,21 +1,21 @@
 # Estado do projeto Legend in the Mist
 
-Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata o código disponível em **4 de dezembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
+Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata a versão **1.4.1**, de **5 de dezembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
 
 ## Builds e publicações
 
 | Onde | Estado verificado |
 | --- | --- |
-| [Produção no Firebase](https://legend-mist-fichas.web.app/) | A versão **1.4.0** inclui as Cartas de Herói. Os 33 arquivos publicados no Hosting conferem com o build validado. As regras publicadas do Firestore e o índice de declarações de sessão são da consolidação anterior. |
+| [Produção no Firebase](https://legend-mist-fichas.web.app/) | A versão **1.4.1** corrige a posição do recorte em relação ao cabeçalho dos Desafios no modelo Clássico. A publicação desta versão abrange o Hosting. |
 | Build local com Firebase emulado | O projeto fictício `demo-legend-in-the-mist` contém a mesma configuração de regras e serve aos testes com contas isoladas. |
-| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Build usado para validar as Cartas de Herói no navegador e no Electron. |
-| [Repositório público no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet) | A revisão **1.4.0** é identificada pela tag `v1.4.0`. A seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases) é o destino dos instaladores. |
+| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Recebeu a correção do Clássico antes da publicação em produção. |
+| [Release no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases/tag/v1.4.1) | A tag `v1.4.1` identifica a revisão dos instaladores para Windows, Arch, CachyOS, Debian e Ubuntu. |
 
-O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. Os instaladores x64 da revisão `1.4.0` ficam em `desktop/release/`.
+O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. Os instaladores x64 da revisão `1.4.1` ficam em `desktop/release/`.
 
-- Windows usa `Legend-in-the-Mist-Setup-1.4.0-x64.exe`, distribuído sem assinatura digital.
-- Arch e CachyOS usam `legend-in-the-mist-1.4.0-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
-- Debian e Ubuntu usam `legend-in-the-mist-1.4.0-amd64.deb`.
+- Windows usa `Legend-in-the-Mist-Setup-1.4.1-x64.exe`, distribuído sem assinatura digital.
+- Arch e CachyOS usam `legend-in-the-mist-1.4.1-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
+- Debian e Ubuntu usam `legend-in-the-mist-1.4.1-amd64.deb`.
 
 O navegador e o Electron usam a mesma tipografia na navegação, nos editores, na Mesa e nos diálogos da Mochila, de Tema de História e de Desenvolvimento do Herói. Os diálogos usam campos escuros, botões padronizados e ações no rodapé. O Desenvolvimento do Herói apresenta os quatro contadores em uma grade. **Alt+Shift+O** abre a caixa **Abrir link** nos dois. O botão **Atualizar app** aparece quando o cache já preparou uma revisão nova. A atualização aguarda a gravação de rascunhos locais, pendências da conta e alterações da Mesa. Se houver outras abas abertas no mesmo perfil, o app pede para fechá-las antes de trocar a versão. Ao voltar à conexão depois de abrir o app offline, o módulo de campanhas inicializa o Firebase.
 
@@ -104,7 +104,7 @@ Os Cartões de Condições reutilizam a regra dos seis marcadores. A aplicação
 - Modelos **Clássico** e **Ornamentado**, com identidades visuais distintas e composição em pergaminho. Há exemplos para carregar no editor.
 - Uma ficha pode reunir várias cartas. Cartas vinculadas compartilham identidade, rótulos, Condições, Limites e progresso. Cartas independentes têm estado próprio. Cada carta conserva seus papéis, modelo, ilustração, características e ameaças. **Ver todas as cartas** mostra o conjunto. A linha de cada carta oferece **Remover**, com confirmação. Ao remover a última, o editor deixa uma carta em branco.
 - Papéis disponíveis incluem Agressor, Ambiente, Protegido, Contagem Regressiva, Influência, Mistério, Obstáculo, Perseguidor, Presa, Sabotador, Suporte e Vigia. O editor permite ajustar dificuldade, epíteto, descrição, aspectos, Limites, progresso, ameaças, consequências e anotações.
-- A arte tem camada de fundo e camada recortada, com posição, escala, rotação, opacidade e encaixe. A camada recortada pode ultrapassar o quadro em direções escolhidas. No Clássico, a quebra de moldura funciona no editor, no modo de jogo e na impressão. Quando a quebra está ativa, o desvanecimento se aplica ao fundo e o recorte mantém sua opacidade.
+- A arte tem camada de fundo e camada recortada, com posição, escala, rotação, opacidade e encaixe. A camada recortada pode ultrapassar o quadro em direções escolhidas. No Clássico, com a quebra de moldura ativa, o recorte passa à frente da linha e do losango que separam o papel do Desafio das caveiras. O papel e as caveiras ficam à frente do recorte. O desvanecimento se aplica ao fundo e o recorte conserva sua opacidade.
 - O modo de jogo oferece estados de sessão, Condições, progresso e recursos associados às características. Cada instância adicionada à Mesa começa do perfil inicial. Alterações de uma instância ficam nela e são compartilhadas pelas cartas vinculadas dessa instância.
 - O campo **Cena, encontro ou aventura** ajuda a classificar e filtrar a biblioteca. É possível exportar ou imprimir grupos de cartas a partir do Desafio aberto, da cena ou dos resultados da biblioteca. JSONs de Agressores antigos são normalizados para o esquema de Desafio v2.
 
@@ -182,6 +182,8 @@ A publicação de 1.3.0 repetiu a validação no Chromium e no Electron empacota
 Na revisão 1.3.1, o roteiro de paridade passou no Chromium e no Electron para Linux. Ele verificou edição de fichas, Biblioteca, Mochila, Desafios, Mesa, preparação do documento de impressão, reabertura offline e atualização com rascunho. A validação inclui exclusão local, remoção de cartas, quebra de moldura do Clássico, diálogos de Tema de História e Desenvolvimento do Herói, e a prévia com arraste por toque e salvamento da composição dos Temas. As medidas e os estilos amostrados coincidiram em 1440 e 390 px. Os testes de campanhas e sessões passaram no Firebase emulado com navegador e Electron em papéis de Narradora e jogador. O instalador do Windows desta revisão foi gerado e inspecionado.
 
 Na revisão 1.4.0, o roteiro de paridade cobre as duas faces da Carta de Herói, a abertura na Mesa, o verso em tela estreita e a composição com um quinto Tema. O documento de impressão foi conferido com duas cartas e quatro faces no formato de 63 × 88 mm.
+
+Na revisão 1.4.1, o roteiro de paridade passou no Chromium e no Electron para Linux. A regressão do Clássico confere a quebra nas quatro direções e a ordem de sobreposição entre o recorte, o separador, o papel e as caveiras no editor e no modo de jogo. A impressão compatível também foi conferida.
 
 A composição da ficha de Herói foi comparada com o build anterior. Foram conferidas as dimensões e as posições relativas dos painéis. A ficha PDF de Soryan Velmort e o conteúdo integral das páginas do livro citadas na especificação não estavam disponíveis no workspace para comparação direta. A referência de regras usada na implementação inclui o material público da editora. [Recursos da Son of Oak](https://sonofoak.com/pages/legend-in-the-mist) · [Rótulos e Condições](https://sonofoak.com/blogs/news/how-to-play-legend-in-the-mist-episode-3-tags-statuses)
 

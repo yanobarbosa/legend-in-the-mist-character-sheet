@@ -1039,7 +1039,8 @@ try {
     paint.arc(40, 40, 38, 0, 2 * Math.PI);
     paint.fill();
     const { visual } = model.cards.find(card => card.id === model.activeCard);
-    Object.assign(visual, { model:'classic', width:520, artHeight:260, fade:{ ...visual.fade, enabled:true } });
+    Object.assign(visual, { model:'classic', width:520, artHeight:260, roles:['Aggressor'], difficulty:3,
+      fade:{ ...visual.fade, enabled:true } });
     Object.assign(visual.layers.cut, { url:art.toDataURL(), x:0, y:0, scale:150, rotation:0, fit:'fill' });
     editor.sheetSnapshot.restore(model);
 
@@ -1052,6 +1053,18 @@ try {
       const fades = image => editor.getComputedStyle(image.parentElement).maskImage !== 'none';
       if (!fades(background) || fades(foreground) !== (mode === 'inside')) {
         throw Error(`Desvanecimento do Clássico incorreto no modo ${mode}`);
+      }
+      foreground.style.pointerEvents = 'auto';
+      const topAtCenter = selector => {
+        const {left, top, width, height} = card.querySelector(selector).getBoundingClientRect();
+        return doc.elementFromPoint(left + width / 2, top + height / 2);
+      };
+      const line = card.querySelector('.head-line');
+      if (topAtCenter('.head-line') !== (mode === 'inside' ? line : foreground)) {
+        throw Error(`Ordem do separador e do recorte do Clássico incorreta no modo ${mode}`);
+      }
+      for (const selector of ['.challenge-roles', '.skulls']) {
+        if (!topAtCenter(selector)?.closest(selector)) throw Error(`O recorte encobriu ${selector}`);
       }
       const bounds = card.getBoundingClientRect();
       const frame = card.querySelector('.challenge-art').getBoundingClientRect();
@@ -1116,7 +1129,7 @@ try {
     document.getElementById('agressores').contentWindow.sheetSnapshot.restore(original);
     document.getElementById('tab-herois').click();
   }, originalArtwork);
-  console.log('OK quebra de moldura do Clássico nas quatro direções');
+  console.log('OK quebra de moldura do Clássico nas quatro direções e sobreposição no cabeçalho');
 
   await evaluate(() => document.getElementById('open-mist-table').click());
   await until(() => evaluate(() => table.open), 'Mesa indisponível para testar o assistente');

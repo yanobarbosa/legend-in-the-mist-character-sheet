@@ -156,7 +156,8 @@ body.game-view #navigation { display: none; }
 .challenge-card.ornate-card .art-overflow, .challenge-card .bottom-orn { display: none; }
 .challenge-card .challenge-art::after { display: none; }
 .challenge-card .art-placeholder { background: #ddd0aa; }
-.challenge-card.classic-card .card-head { color: #651c14; background: #f3e0b8; }
+.challenge-card.classic-card .card-head { color: #651c14; }
+.challenge-card.classic-card .card-head::before { background: #f3e0b8; }
 .challenge-card.classic-card .head-line::after { background: #f3e0b8; border-color: #8b6541; }
 .challenge-card .head-line, .challenge-card .section::before, .challenge-card .section::after {
   background: #987348;
@@ -1798,16 +1799,21 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
   mask-image: var(--art-fade);
 }
 .challenge-card.classic-card .card-head {
-  position: absolute; left: 0; right: 0; top: 0; z-index: 6;
+  position: absolute; left: 0; right: 0; top: 0; z-index: auto;
   margin: 0; padding: 11px 16px; color: #fff0d5;
-  background: linear-gradient(to bottom,#100c15b8,#100c154f 72%,transparent);
   text-shadow: 0 1px 4px #080609;
 }
-.challenge-card.classic-card .head-line { background: #ead6ac; }
+.challenge-card.classic-card .card-head::before {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: linear-gradient(to bottom,#100c15b8,#100c154f 72%,transparent);
+}
+.challenge-card.classic-card .head-line { z-index: 1; background: #ead6ac; }
 .challenge-card.classic-card .head-line::after {
   content: ""; width: 8px; height: 8px; border: 1.5px solid #ead6ac; background: #2b241c;
   transform: translate(-50%, -50%) rotate(45deg);
 }
+.challenge-card.classic-card .art-foreground { z-index: 2; pointer-events: none; }
+.challenge-card.classic-card .card-head :is(.challenge-roles, .skulls) { position: relative; z-index: 3; }
 .challenge-card.classic-card .skulls img { filter: brightness(0) invert(.95) sepia(.28); }
 .challenge-card.classic-card .body { padding: 0 17px 7px; z-index: 7; }
 .challenge-card.classic-card .name { margin-top: 1px; }
@@ -2586,8 +2592,8 @@ function renderArtwork(card, data, playing, printing) {
   else if (!data.layers.cut.url) composition.append(element('div', 'art-placeholder', playing || printing ? '' : 'Adicione a ilustração'));
   art.append(composition);
   if (data.layers.cut.url) {
-    // Keep the same foreground opacity on both sides of the frame when the cutout crosses it.
-    const foreground = fade && directions.length ? element('div', 'art-composition') : composition;
+    const foreground = data.model === 'classic' && directions.length
+      ? element('div', 'art-composition art-foreground') : composition;
     foreground.append(imageLayer(data.layers.cut, 'cut', editable));
     if (foreground !== composition) art.append(foreground);
   }
