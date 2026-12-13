@@ -1325,8 +1325,29 @@ makePrintDoc = function () {
 refreshHeroStoryCards();
 const heroCardPreviewBar = document.querySelector('.editor-previewbar');
 if (heroCardPreviewBar) {
-  const cardView = storyUI.button(document, 'Carta de Herói', () =>
-    parent.MistHeroCard.open(getData(), { background:originalBg }));
+  const cardView = storyUI.button(document, 'Carta de Herói', () => {
+    const options = { background:originalBg };
+    if (!document.body.matches('.editor-viewer, .play-mode') && !window.mistTablePreview) {
+      options.setBreakFrame = enabled => {
+        if (enabled) layers.cut.cardBreak = true;
+        else delete layers.cut.cardBreak;
+        notifyHeroPageChange();
+      };
+      options.setArtTransform = (kind, transform) => {
+        if (transform) layers[kind].cardTransform = transform;
+        else delete layers[kind].cardTransform;
+        notifyHeroPageChange();
+      };
+      options.editCutout = () => {
+        const url = $('cuturl');
+        url.closest('details').open = true;
+        document.querySelector('[data-show-pane="controls"]').click();
+        $('active').value = 'cut';
+        url.focus();
+      };
+    }
+    parent.MistHeroCard.open(getData(), options);
+  });
   cardView.className = 'editor-hero-card-button';
   heroCardPreviewBar.querySelector('#zoom').before(cardView);
 }
@@ -1791,7 +1812,11 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
   box-shadow: inset 0 0 0 3px #a76a3345, inset 0 0 22px #813b243a, 0 12px 28px #0006;
 }
 .challenge-card.classic-card::after { border: 0; inset: 4px; box-shadow: inset 0 0 0 1px #8f62304a; border-radius: 5px 4px 8px 3px; }
-.challenge-card.classic-card:has(.art-overflow) { overflow: visible; }
+.challenge-card.classic-card[data-art-overflow] { overflow: visible; --classic-art-overhang: 64px; }
+.classic-card:is([data-art-overflow=outside-top], [data-art-overflow=outside-all]) { --art-top: var(--classic-art-overhang); }
+.classic-card:is([data-art-overflow=outside-right], [data-art-overflow=outside-all]) { --art-right: var(--classic-art-overhang); }
+.classic-card:is([data-art-overflow=outside-bottom], [data-art-overflow=outside-all]) { --art-bottom: 24px; }
+.classic-card:is([data-art-overflow=outside-left], [data-art-overflow=outside-all]) { --art-left: var(--classic-art-overhang); }
 .challenge-card.classic-card .challenge-art { border-radius: 3px 5px 2px 5px; }
 .challenge-card.classic-card .art-composition { border-radius: inherit; }
 .challenge-card.classic-card .art-composition[data-fade=true] {
@@ -1812,10 +1837,17 @@ body.play-mode .challenge-art:has(img) { cursor: default; touch-action: auto; }
   content: ""; width: 8px; height: 8px; border: 1.5px solid #ead6ac; background: #2b241c;
   transform: translate(-50%, -50%) rotate(45deg);
 }
-.challenge-card.classic-card .art-foreground { z-index: 2; pointer-events: none; }
+.challenge-card.classic-card .art-foreground {
+  z-index: 2; pointer-events: none; border-radius: 0;
+  inset: calc(0px - var(--art-top, 0px)) calc(0px - var(--art-right, 0px))
+    calc(0px - var(--art-bottom, 0px)) calc(0px - var(--art-left, 0px));
+}
+.challenge-card.classic-card .art-foreground-frame {
+  position: absolute; inset: var(--art-top, 0px) var(--art-right, 0px) var(--art-bottom, 0px) var(--art-left, 0px);
+}
 .challenge-card.classic-card .card-head :is(.challenge-roles, .skulls) { position: relative; z-index: 3; }
 .challenge-card.classic-card .skulls img { filter: brightness(0) invert(.95) sepia(.28); }
-.challenge-card.classic-card .body { padding: 0 17px 7px; z-index: 7; }
+.challenge-card.classic-card .body { padding: 0 17px 7px; margin-top: var(--art-bottom, 0px); z-index: 7; }
 .challenge-card.classic-card .name { margin-top: 1px; }
 .challenge-card.classic-card .desc { font-style: normal; }
 .challenge-card.classic-card .section { letter-spacing: .05em; }
@@ -2489,7 +2521,15 @@ function bindChallengeLayers() {
       render();
     };
   }
-  $('cutclipmode').onchange = event => { state.layers.cut.clipMode = event.target.value; render(); };
+  const clip = $('cutclipmode');
+  const clipLabels = { inside:'Nenhuma (recortar ao quadro)', 'outside-all':'Todos os lados', 'outside-top':'Topo',
+    'outside-right':'Direita', 'outside-bottom':'Base', 'outside-left':'Esquerda' };
+  for (const option of clip.options) option.textContent = clipLabels[option.value];
+  clip.onchange = () => {
+    state.layers.cut.clipMode = clip.value;
+    if (state.layers.cut.url) $('activeLayer').value = 'cut';
+    render();
+  };
 }
 sync = function () {
   for (const key of ['name','difficulty','description','artHeight','special','note']) $(key).value = state[key];
@@ -2581,33 +2621,44 @@ function imageLayer(data, kind, editable) {
     numeric(data.scale,1,500,100) / 100 + ') rotate(' + (+data.rotation || 0) + 'deg)';
   return img;
 }
+function applyArtFade(composition, fade, top = '0px') {
+  const span = 100 - fade.start;
+  const stops = [
+    ['#000', fade.start],
+    ['rgba(0,0,0,' + Math.round(92 - .22 * fade.intensity) / 100 + ')', fade.start + span * .36],
+    ['rgba(0,0,0,' + Math.round(50 - .31 * fade.intensity) / 100 + ')', fade.start + span * .73],
+    ['transparent', 100],
+  ];
+  // The fade follows the artwork bounds even when the foreground extends above them.
+  const gradient = stops.map(([color, position]) => `${color} calc(${position}% + ${1 - position / 100} * ${top})`);
+  composition.dataset.fade = 'true';
+  composition.style.setProperty('--art-fade', 'linear-gradient(to bottom, ' + gradient.join(', ') + ')');
+}
 function renderArtwork(card, data, playing, printing) {
   const art = element('div', 'challenge-art art-block');
   const composition = element('div', 'art-composition');
   const editable = !playing && !printing && card.id === challenge.activeCard;
   const mode = data.layers.cut.clipMode;
-  const directions = mode === 'outside-all' ? allowedEdges : allowedEdges.filter(edge => mode === 'outside-' + edge);
+  const classicBreak = data.model === 'classic' && mode !== 'inside' && Boolean(data.layers.cut.url);
   const fade = data.model === 'classic' && data.fade.enabled;
   if (data.layers.bg.url) composition.append(imageLayer(data.layers.bg, 'bg', editable));
   else if (!data.layers.cut.url) composition.append(element('div', 'art-placeholder', playing || printing ? '' : 'Adicione a ilustração'));
   art.append(composition);
+  if (fade) applyArtFade(composition, data.fade);
   if (data.layers.cut.url) {
-    const foreground = data.model === 'classic' && directions.length
-      ? element('div', 'art-composition art-foreground') : composition;
-    foreground.append(imageLayer(data.layers.cut, 'cut', editable));
-    if (foreground !== composition) art.append(foreground);
-  }
-  if (fade) {
-    const span = 100 - data.fade.start;
-    const a = Math.round(92 - .22 * data.fade.intensity) / 100;
-    const b = Math.round(50 - .31 * data.fade.intensity) / 100;
-    composition.dataset.fade = 'true';
-    composition.style.setProperty('--art-fade', 'linear-gradient(to bottom, #000 ' + data.fade.start +
-      '%, rgba(0,0,0,' + a + ') ' + (data.fade.start + span * .36) +
-      '%, rgba(0,0,0,' + b + ') ' + (data.fade.start + span * .73) + '%, transparent 100%)');
+    const cutout = imageLayer(data.layers.cut, 'cut', editable);
+    if (classicBreak) {
+      const foreground = element('div', 'art-composition art-foreground');
+      const frame = element('div', 'art-foreground-frame');
+      frame.append(cutout);
+      foreground.append(frame);
+      if (fade && mode !== 'outside-bottom' && mode !== 'outside-all') applyArtFade(foreground, data.fade, 'var(--art-top, 0px)');
+      art.append(foreground);
+    } else composition.append(cutout);
   }
   const edges = element('div', 'art-overflow');
-  if (data.layers.cut.url) {
+  if (data.model === 'ornate' && data.layers.cut.url) {
+    const directions = mode === 'outside-all' ? allowedEdges : allowedEdges.filter(edge => mode === 'outside-' + edge);
     for (const direction of directions) {
       const overflow = element('div', 'art-edge ' + direction);
       overflow.setAttribute('aria-hidden', 'true');
@@ -2623,7 +2674,7 @@ function renderArtwork(card, data, playing, printing) {
     const scale = art.getBoundingClientRect().width / art.offsetWidth;
     dragArt = { layer, kind, scale, x:layer.x, y:layer.y, startX:event.clientX, startY:event.clientY };
   };
-  return { art, edges };
+  return { art, edges, classicBreak };
 }
 function renderLimits(body, data, playing) {
   const limits = data.limits.filter(limit => limit.name.trim() || limit.description.trim());
@@ -2818,7 +2869,8 @@ function renderCard(card, model, playing, printing = false) {
   const header = renderHeader(data);
   if (data.model === 'ornate') article.append(header);
   if (data.model === 'classic' || data.layers.bg.url || data.layers.cut.url) {
-    const { art, edges } = renderArtwork(card, data, playing, printing);
+    const { art, edges, classicBreak } = renderArtwork(card, data, playing, printing);
+    if (classicBreak) article.dataset.artOverflow = data.layers.cut.clipMode;
     if (data.model === 'classic') art.append(header);
     article.append(art);
     if (edges.childElementCount) article.append(edges);
@@ -2912,11 +2964,16 @@ resize = function () {
   const column = showGroup && slots.length > 1 && available >= 780 ? (available - 14) / 2 : available;
   for (const slot of slots) {
     const article = slot.firstElementChild;
-    const width = article.offsetWidth;
+    const styles = getComputedStyle(article);
+    const top = parseFloat(styles.getPropertyValue('--art-top')) || 0;
+    const right = parseFloat(styles.getPropertyValue('--art-right')) || 0;
+    const left = parseFloat(styles.getPropertyValue('--art-left')) || 0;
+    const width = article.offsetWidth + left + right;
     const scale = zoom === 'auto' ? Math.max(.05, Math.min(1, column / width)) : +zoom;
     article.style.transform = 'scale(' + scale + ')';
+    slot.style.padding = `${top * scale}px ${right * scale}px 0 ${left * scale}px`;
     slot.style.width = width * scale + 'px';
-    slot.style.height = article.offsetHeight * scale + 'px';
+    slot.style.height = (article.offsetHeight + top) * scale + 'px';
   }
 };
 window.addEventListener('resize', resize);
@@ -3230,8 +3287,7 @@ function printChallenges(selection, finish, initial = false, withConditions = fa
     'overflow:visible!important;display:block!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
     '@page{size:A4 portrait;margin:6mm}' +
     '.challenge-print{margin:auto;width:max-content;max-width:100%}' +
-    '.challenge-print .challenge-card{box-shadow:none;zoom:var(--challenge-print-scale);margin:0 auto}' +
-    '.challenge-print .art-block{overflow:hidden} .challenge-print .ornate-card .art-block{overflow:visible}' +
+    '.challenge-print .challenge-card{box-shadow:none;zoom:var(--challenge-print-scale);margin:var(--art-top,0px) auto 0}' +
     '@media screen{body{padding:12px!important}.challenge-print + .challenge-print{margin-top:12px}}' +
     (finish === 'compatible' ? '\n' + $('pdf-compatible-rules').textContent : '');
   doc.head.append(stylesheet);

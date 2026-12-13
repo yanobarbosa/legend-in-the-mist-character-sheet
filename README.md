@@ -46,9 +46,15 @@ Na própria ficha de Herói, **Rótulos da mochila** abre a edição dos detalhe
 
 Na prévia da ficha, abra **Carta de Herói**. A frente resume a arte, os Temas, os rótulos e a Mochila. O verso mostra as Missões, as trilhas dos Temas e a Promessa. Heróis com mais de quatro Temas ganham cartas adicionais. A Mesa de Jogo também abre a carta dos Heróis disponíveis. **Imprimir / PDF** gera uma página de 63 × 88 mm por face.
 
+Na frente da carta, **Adicionar recorte** abre os controles de ilustração da ficha para carregar um PNG ou WebP transparente. Com a imagem carregada, marque **Quebra de moldura** para que o recorte passe à frente da borda, do nome e dos quadros de Tema. A opção é salva com a ficha e aparece também na carta consultada pela Mesa. A impressão mantém o tamanho de 63 × 88 mm e corta a arte no limite da página.
+
+Em **Ajustar imagens**, selecione o fundo ou o recorte e mude a posição **X**, **Y** e a **Escala (%)**. Esses valores são salvos com a ficha e usados nas Cartas de Herói, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada.
+
 ## Cartas de Desafio
 
 Use a aba **Desafios** e o painel **Cartas do Desafio** para criar cartas vinculadas à mesma identidade ou cartas independentes. Cartas vinculadas compartilham Limites, rótulos, condições e progresso. Cada carta tem seus próprios papéis, modelo, arte, características e ameaças. Use **Ver todas as cartas** para visualizar o conjunto.
+
+No Clássico, em **Arte e quebra de moldura**, use **Modo do recorte** para escolher **Topo**, **Esquerda**, **Direita**, **Base**, **Todos os lados** ou **Nenhuma**. Apenas o trecho do recorte transparente que cruzar as bordas escolhidas aparece fora do quadro. A imagem de fundo continua dentro da ilustração. Com o desvanecimento ativo, o recorte também se dissolve junto à base quando essa borda está fechada.
 
 Use **Remover** na linha da carta e confirme. Ao remover a última, o editor deixa uma carta em branco no Desafio. Salve a ficha para guardar a alteração.
 
@@ -158,11 +164,11 @@ No aplicativo instalado, passe o mesmo argumento `--preview-url=...` ao executá
 
 O aplicativo desktop abre em janela própria e usa o mesmo editor, layout e fluxos do navegador. O primeiro acesso exige conexão. Depois de carregar o editor, as funções locais podem ser usadas offline com o cache do aplicativo. Em ambos, **Atualizar app** aparece quando há um build novo disponível e guarda os rascunhos antes de recarregar. Os dados locais do desktop ficam em um perfil próprio. Use a sincronização da conta ou transfira fichas locais por JSON para levá-las entre o navegador e o desktop.
 
-Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.4.1. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
+Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.5.0. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
 
-- No **Windows**, abra `Legend-in-the-Mist-Setup-1.4.1-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
-- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.4.1-x86_64.pkg.tar.zst`.
-- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.4.1-amd64.deb`.
+- No **Windows**, abra `Legend-in-the-Mist-Setup-1.5.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
+- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.5.0-x86_64.pkg.tar.zst`.
+- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.5.0-amd64.deb`.
 
 O atalho **Alt+Shift+O** abre a caixa **Abrir link** no navegador e no desktop. No desktop, **Ctrl+Shift+O** também abre o link já copiado. Pressione **Alt** para exibir o menu nativo no Linux ou no Windows.
 

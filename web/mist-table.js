@@ -690,11 +690,16 @@
       .mist-challenge-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
         gap: 10px; justify-items: center; align-items: start; color: #2f2016; font-family: Georgia, serif; }
       .mist-challenge-grid .challenge-card { margin: 0; max-width: 550px; box-sizing: border-box; }
+      .mist-challenge-grid .classic-card[data-art-overflow] {
+        --classic-art-overhang: 24px;
+        max-width: min(550px, calc(100% - var(--art-left, 0px) - var(--art-right, 0px)));
+        margin: var(--art-top, 0px) var(--art-right, 0px) 0 var(--art-left, 0px);
+      }
       @media print {
         .mist-challenge-grid { display: block; }
         .mist-challenge-grid .challenge-card {
           width: var(--challenge-width)!important; max-width: none;
-          zoom: var(--mist-scale); margin: 0 auto 6mm!important;
+          zoom: var(--mist-scale); margin: var(--art-top, 0px) auto 6mm!important;
         }
       }
     `;

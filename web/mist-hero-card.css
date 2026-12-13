@@ -1,6 +1,18 @@
 .mist-hero-card-dialog { width: min(485px, calc(100vw - 24px)); }
+.mist-hero-card-dialog:has([data-break-frame]) { width: min(590px, calc(100vw - 24px)); }
 .mist-hero-card-toolbar { justify-content: flex-end; margin-bottom: 10px; }
 .mist-hero-card-toolbar select { margin-inline-end: auto; }
+.mist-hero-card-break:not([hidden]) { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 5px; cursor: pointer; }
+.mist-hero-card-break input { margin: 0; }
+.mist-hero-card-art-editor { margin-bottom: 10px; }
+.mist-hero-card-art-editor summary { cursor: pointer; }
+.mist-hero-card-art-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.mist-hero-card-art-values > label { display: grid; gap: 4px; min-width: 0; }
+.mist-hero-card-art-values input { width: 100%; }
+.mist-hero-card-preview:has([data-break-frame]) {
+  padding: clamp(16px, 5vw, 40px) clamp(16px, 8.5vw - 13px, 68px);
+  overflow: clip;
+}
 .mist-hero-card-stage { container-type: inline-size; width: min(100%, 420px); margin: auto; }
 .mist-hero-card, .mist-hero-card * { box-sizing: border-box; }
 .mist-hero-card {
@@ -16,7 +28,8 @@
   pointer-events: none; content: '';
 }
 .mist-hero-art { position: absolute; pointer-events: none; }
-.mist-hero-art-bg { z-index: -2; inset: 0; background-position: center; background-size: cover; }
+.mist-hero-art-bg { z-index: -2; inset: 0; }
+.mist-hero-art-default { position: absolute; inset: 0; background-position: center; background-size: cover; }
 .mist-hero-art-bg::after {
   content: ''; position: absolute; inset: 0;
   background: linear-gradient(90deg, #29291c26, transparent 35%, #d6af7a9c 65%);
@@ -25,6 +38,12 @@
 .mist-hero-art img { display: block; width: 100%; height: 100%; object-position: center; }
 .mist-hero-art-cut img { object-position: bottom center; }
 .mist-hero-art img[hidden] { display: none; }
+.mist-hero-card[data-break-frame] { overflow: visible; }
+.mist-hero-card[data-break-frame] .mist-hero-art-bg { border-radius: 2.7cqw; overflow: hidden; }
+.mist-hero-card[data-break-frame] .mist-hero-art-cut { z-index: 1; }
+.mist-hero-card[data-break-frame] > .mist-hero-card-banner {
+  position: relative; z-index: 2;
+}
 .mist-hero-card-title, .mist-hero-card-banner {
   display: flex; align-items: center; justify-content: center; gap: .55cqw; min-width: 0;
   padding: .9cqw 2.4cqw; overflow: hidden; border: .25cqw solid #795436;
@@ -80,7 +99,7 @@ body.mist-hero-print { margin: 0; background: #27231e; }
 @page mist-hero-format { size: 63mm 88mm; margin: 0; }
 @media print {
   body.mist-hero-print { background: white; }
-  .mist-hero-print .mist-hero-card-stage { page: mist-hero-format; margin: 0; break-inside: avoid; }
+  .mist-hero-print .mist-hero-card-stage { page: mist-hero-format; margin: 0; break-inside: avoid; overflow: clip; }
   .mist-hero-print .mist-hero-card-stage + .mist-hero-card-stage { break-before: page; }
   .mist-hero-print .mist-hero-card { height: 88mm; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .mist-hero-print .mist-hero-theme { box-shadow: none; }

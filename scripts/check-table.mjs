@@ -621,13 +621,118 @@ try {
     }
   });
   await screenshot('carta-de-heroi-frente.png');
+  const heroCardComposition = await evaluate(async () => {
+    const dialog = document.querySelector('.mist-hero-card-dialog');
+    [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Adicionar recorte').click();
+    const editor = document.getElementById('herois').contentWindow;
+    const doc = editor.document;
+    if (dialog.open || doc.activeElement?.id !== 'cuturl' || doc.getElementById('active').value !== 'cut') {
+      throw Error('O atalho da Carta de Herói não abriu os controles de recorte');
+    }
+    const snapshot = structuredClone(editor.sheetSnapshot.snapshot());
+    const image = document.createElement('canvas');
+    image.width = 160;
+    image.height = 200;
+    const paint = image.getContext('2d');
+    paint.fillStyle = '#41aeb0';
+    paint.beginPath();
+    paint.moveTo(32, 177);
+    paint.bezierCurveTo(0, 159, 2, 79, 21, 57);
+    paint.bezierCurveTo(43, 32, 90, 51, 104, 10);
+    paint.quadraticCurveTo(123, -4, 135, 16);
+    paint.bezierCurveTo(158, 51, 151, 140, 123, 180);
+    paint.quadraticCurveTo(81, 207, 32, 177);
+    paint.fill();
+    Object.assign(snapshot.layers.cut, { url:image.toDataURL(), fit:'fill', scale:125 });
+    editor.sheetSnapshot.restore(snapshot);
+    doc.querySelector('[data-show-pane="sheet"]').click();
+    doc.querySelector('.editor-hero-card-button').click();
+
+    const toggle = dialog.querySelector('.mist-hero-card-break input');
+    const checkFrame = async enabled => {
+      const card = dialog.querySelector('.mist-hero-card');
+      const cutout = card.querySelector('.mist-hero-art-cut img');
+      await cutout.decode();
+      cutout.style.pointerEvents = 'auto';
+      const box = card.getBoundingClientRect();
+      const overhang = document.elementFromPoint(box.left - 6, box.top + box.height / 2) === cutout;
+      const frame = document.elementFromPoint(box.left + 1, box.top + box.height / 2) === cutout;
+      if (toggle.checked !== enabled || overhang !== enabled || frame !== enabled) {
+        throw Error('O recorte não respeitou a moldura da Carta de Herói');
+      }
+      for (const [selector, at] of [['.mist-hero-card-title h3', .65], ['.mist-hero-theme h3', .2]]) {
+        const label = card.querySelector(selector).getBoundingClientRect();
+        const hit = document.elementFromPoint(label.left + label.width * at, label.top + label.height / 2);
+        if (enabled ? hit !== cutout : !hit?.closest(selector)) {
+          throw Error(`Ordem de sobreposição incorreta em ${selector}`);
+        }
+      }
+      const backpack = card.querySelector('.mist-hero-card-banner');
+      const footer = backpack.getBoundingClientRect();
+      if (!document.elementFromPoint(footer.left + 12, footer.top + footer.height / 2)?.closest('.mist-hero-card-banner')) {
+        throw Error('O recorte encobriu a faixa da Mochila');
+      }
+      cutout.style.removeProperty('pointer-events');
+    };
+    await checkFrame(false);
+    toggle.click();
+    await checkFrame(true);
+    toggle.click();
+    await checkFrame(false);
+    toggle.click();
+
+    const settings = dialog.querySelector('.mist-hero-card-art-editor');
+    settings.open = true;
+    const layer = settings.querySelector('select');
+    const input = (label, value) => {
+      const field = settings.querySelector(`[aria-label="${label}"]`);
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles:true }));
+    };
+    const art = kind => dialog.querySelector('.mist-hero-art-' + kind).firstElementChild;
+    const inherited = art('bg').style.transform;
+    input('X (px)', 28);
+    if (art('bg').style.transform === inherited) throw Error('O fundo não se moveu na prévia');
+    settings.querySelector('button').click();
+    if (art('bg').style.transform !== inherited || editor.sheetSnapshot.snapshot().layers.bg.cardTransform) {
+      throw Error('A carta não retomou a posição do fundo da ficha');
+    }
+    input('Escala (%)', 112);
+    layer.value = 'cut';
+    layer.dispatchEvent(new Event('change'));
+    const initialCut = art('cut').style.transform;
+    input('X (px)', -20);
+    input('Y (px)', -12);
+    input('Escala (%)', 133);
+    if (art('cut').style.transform === initialCut || art('bg').style.transform === inherited) {
+      throw Error('Os ajustes independentes da carta não apareceram na prévia');
+    }
+    await editor.sheetLibrary.saveCurrent();
+    const saved = await editor.sheetLibrary.load(editor.sheetLibrary.currentId());
+    if (saved.data.layers.cut.cardBreak !== true) throw Error('A ficha salva perdeu a quebra de moldura');
+    const { bg, cut } = saved.data.layers;
+    if (bg.scale !== 100 || bg.cardTransform?.scale !== 112 || cut.scale !== 125 || cut.x !== 0 || cut.y !== 0 ||
+        cut.cardTransform?.x !== -20 || cut.cardTransform?.y !== -12 || cut.cardTransform?.scale !== 133) {
+      throw Error('Os ajustes da carta não foram salvos separadamente da ilustração da ficha');
+    }
+    settings.open = false;
+    return [art('bg').style.transform, art('cut').style.transform];
+  });
+  await screenshot('carta-de-heroi-quebra-de-moldura.png');
   await size(390,844,true);
   await evaluate(() => {
     const dialog = document.querySelector('.mist-hero-card-dialog');
+    const front = dialog.querySelector('.mist-hero-card[data-break-frame]');
+    const preview = front.closest('.mist-hero-card-preview').getBoundingClientRect();
+    if (front.getBoundingClientRect().left - preview.left < 12 || dialog.scrollWidth > dialog.clientWidth + 1) {
+      throw Error('A quebra de moldura ficou sem espaço na prévia em tela estreita');
+    }
     [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Ver verso').click();
     const card = dialog.querySelector('[data-side=back]');
     if (!card.textContent.includes('Manter a comitiva a salvo') || !card.querySelector('[aria-label="Promessa 1 de 5"]') ||
-        !card.querySelector('[aria-label="Melhoria 1 de 3"]') || dialog.scrollWidth > dialog.clientWidth + 1) {
+        !card.querySelector('[aria-label="Melhoria 1 de 3"]') || dialog.scrollWidth > dialog.clientWidth + 1 ||
+        card.hasAttribute('data-break-frame') || !dialog.querySelector('.mist-hero-card-break').hidden ||
+        !dialog.querySelector('.mist-hero-card-art-editor').hidden) {
       throw Error('O verso da carta não conservou a missão e as trilhas em tela estreita');
     }
   });
@@ -663,8 +768,13 @@ try {
     const print = await attach(send, popup.targetId);
     await until(() => print.evaluate(() => getComputedStyle(document.querySelector('.mist-hero-card-stage')).containerType === 'inline-size'),
       'Estilos da impressão da carta não carregaram');
-    assert.equal(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card')).map(card => card.dataset.side).join()),
-      'front,back,front,back');
+    await print.call('Emulation.setEmulatedMedia', { media:'print' });
+    assert.deepEqual(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card')).map(card => [
+      card.dataset.side, card.hasAttribute('data-break-frame'), getComputedStyle(card.parentElement).overflow,
+    ])), [['front', true, 'clip'], ['back', false, 'clip'], ['front', true, 'clip'], ['back', false, 'clip']]);
+    assert.deepEqual(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card[data-side=front]')).map(card =>
+      ['bg', 'cut'].map(kind => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform)
+    )), [heroCardComposition, heroCardComposition]);
     if (!desktop) {
       const { data } = await print.call('Page.printToPDF', { printBackground:true, preferCSSPageSize:true });
       await writeFile(process.env.MIST_PREVIEWS + '/cartas-de-heroi.pdf', Buffer.from(data, 'base64'));
@@ -736,11 +846,13 @@ try {
   await until(()=>evaluate(()=>form.querySelector('.mist-choice-list button')?.textContent.includes('Soryan')),'Herói não apareceu na biblioteca');
   await evaluate(()=>form.querySelector('.mist-choice-list button').click());
   await until(()=>evaluate(()=>item('hero')?.textContent.includes('Soryan')),'Herói não foi adicionado');
-  await evaluate(()=>{
+  await evaluate(composition => {
     const hero=item('hero');
     press(hero, 'Carta de Herói');
     const card = document.querySelector('.mist-hero-card-dialog[open]');
-    if (!card?.querySelector('.mist-hero-card-title').textContent.includes('Soryan Velmort')) {
+    if (!card?.querySelector('.mist-hero-card-title').textContent.includes('Soryan Velmort') ||
+        !card.querySelector('.mist-hero-card[data-break-frame]') || card.querySelector('.mist-hero-card-break, .mist-hero-card-art-editor') ||
+        !['bg','cut'].every((kind, index) => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform === composition[index])) {
       throw Error('A Mesa não abriu o resumo do Herói vinculado');
     }
     press(card, 'Fechar');
@@ -821,7 +933,7 @@ try {
     pad.value='A ponte fica coberta de névoa ao amanhecer.';
     pad.dispatchEvent(new Event('input'));
     press(table,'Salvar cena');
-  });
+  }, heroCardComposition);
   await until(()=>evaluate(()=>table.querySelector('.mist-table-status').textContent==='Cena salva neste dispositivo.'),'Cena não salvou');
   await evaluate(()=>press(item('hero'),'Abrir ficha completa'));
   await until(()=>evaluate(()=>{
@@ -961,10 +1073,11 @@ try {
   await evaluate(()=>document.getElementById('game-mist-table').click());
   assert.equal(await evaluate(()=>table.open),true);
 
-  await evaluate(async () => {
+  const previousCutout = await evaluate(async () => {
     table.close();
     const frame = document.getElementById('herois');
     frame.contentWindow.setPlayMode(false);
+    const previous = frame.contentWindow.sheetSnapshot.snapshot().layers.cut.url;
     const image = document.createElement('canvas');
     image.width = 2;
     image.height = 1;
@@ -978,9 +1091,13 @@ try {
     transfer.items.add(file);
     input.files = transfer.files;
     input.dispatchEvent(new Event('change'));
+    return previous;
   });
-  await until(()=>evaluate(()=>document.getElementById('herois').contentDocument
-    .getElementById('cutstatus').textContent==='Imagem incorporada'), 'Importação de ilustração no quadro não concluiu');
+  await until(() => evaluate(previous => {
+    const editor = document.getElementById('herois').contentWindow;
+    return editor.document.getElementById('cutstatus').textContent === 'Imagem incorporada' &&
+      editor.sheetSnapshot.snapshot().layers.cut.url !== previous;
+  }, previousCutout), 'Importação de ilustração no quadro não concluiu');
   await evaluate(async () => {
     const hero = document.getElementById('herois').contentWindow;
     await hero.sheetLibrary.saveCurrent();
@@ -1050,8 +1167,9 @@ try {
       const card = doc.querySelector('.challenge-card.classic-card');
       const background = card.querySelector('.art-composition .bg-layer');
       const foreground = card.querySelector('.art-composition .cut-layer');
-      const fades = image => editor.getComputedStyle(image.parentElement).maskImage !== 'none';
-      if (!fades(background) || fades(foreground) !== (mode === 'inside')) {
+      if (card.querySelectorAll('.cut-layer').length !== 1) throw Error('A carta duplicou a imagem recortada');
+      const fades = image => editor.getComputedStyle(image.closest('.art-composition')).maskImage !== 'none';
+      if (!fades(background) || fades(foreground) !== !expected.includes('bottom')) {
         throw Error(`Desvanecimento do Clássico incorreto no modo ${mode}`);
       }
       foreground.style.pointerEvents = 'auto';
@@ -1066,16 +1184,29 @@ try {
       for (const selector of ['.challenge-roles', '.skulls']) {
         if (!topAtCenter(selector)?.closest(selector)) throw Error(`O recorte encobriu ${selector}`);
       }
-      const bounds = card.getBoundingClientRect();
       const frame = card.querySelector('.challenge-art').getBoundingClientRect();
       const midX = frame.left + frame.width / 2;
       const midY = frame.top + frame.height / 2;
-      const points = { top:[midX, bounds.top - 5], bottom:[midX, frame.bottom + 5],
-        left:[bounds.left - 5, midY], right:[bounds.right + 5, midY] };
-      for (const image of card.querySelectorAll('.art-edge .cut-layer')) image.style.pointerEvents = 'auto';
-      for (const side of directions) {
-        const visible = doc.elementsFromPoint(...points[side]).some(node => node.matches('.art-edge .cut-layer'));
-        if (visible !== expected.includes(side)) throw Error(`Quebra do Clássico (${mode}) incorreta no lado ${side}`);
+      const above = frame.top - 15;
+      const below = frame.bottom + 16;
+      const before = frame.left - 15;
+      const after = frame.right + 15;
+      const points = [
+        [midX, above, 'top'], [after, midY, 'right'], [midX, below, 'bottom'], [before, midY, 'left'],
+        [before, above, 'top', 'left'], [after, above, 'top', 'right'],
+        [before, below, 'bottom', 'left'], [after, below, 'bottom', 'right'],
+      ];
+      background.style.pointerEvents = 'auto';
+      if (doc.elementFromPoint(midX, midY) !== foreground) throw Error('A imagem deixou de aparecer dentro do quadro');
+      for (const [x, y, ...sides] of points) {
+        const hits = doc.elementsFromPoint(x, y);
+        if (hits.includes(background)) throw Error('A quebra de moldura afetou a imagem de fundo');
+        if (hits.includes(foreground) !== sides.every(side => expected.includes(side))) {
+          throw Error(`Quebra do Clássico (${mode}) incorreta em ${sides.join(' + ')}`);
+        }
+      }
+      if (expected.includes('bottom') && card.querySelector('.body').getBoundingClientRect().top < below) {
+        throw Error('O trecho que saiu pela base avançou sobre o texto');
       }
     }
     try {
@@ -1092,6 +1223,55 @@ try {
     return original;
   });
   await screenshot('desafio-classico-quebra-de-moldura.png');
+  const fadePoints = await evaluate(async () => {
+    const frame = document.getElementById('agressores');
+    const doc = frame.contentDocument;
+    const clip = doc.getElementById('cutclipmode');
+    clip.value = 'outside-top';
+    clip.dispatchEvent(new Event('change'));
+    const art = doc.querySelector('.challenge-card .challenge-art');
+    await Promise.all([...art.querySelectorAll('.challenge-layer')].map(image => image.decode()));
+    const box = art.getBoundingClientRect();
+    const line = art.querySelector('.head-line').getBoundingClientRect();
+    const origin = frame.getBoundingClientRect();
+    const middle = origin.left + box.left + box.width / 2;
+    return [
+      [middle, origin.top + box.top - 15],
+      [origin.left + line.left + line.width / 2, origin.top + line.top + line.height / 2],
+      [middle, origin.top + box.bottom - 3],
+    ];
+  });
+  const { data:fadePreview } = await call('Page.captureScreenshot', { format:'png' });
+  const [topPixel, linePixel, footPixel] = await evaluate(async (png, points) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + png;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const paint = canvas.getContext('2d');
+    paint.drawImage(image, 0, 0);
+    return points.map(([x, y]) => [...paint.getImageData(Math.floor(x), Math.floor(y), 1, 1).data].slice(0, 3));
+  }, fadePreview, fadePoints);
+  assert.deepEqual(topPixel, [64, 169, 227], 'O degradê recortou a parte que saiu pelo topo');
+  assert.deepEqual(linePixel, [64, 169, 227], 'O separador ficou à frente do recorte no topo');
+  assert.ok(footPixel[0] > footPixel[2], 'Os pés continuaram à frente do degradê no modo Topo: ' + footPixel);
+  if (process.env.MIST_PREVIEWS) await writeFile(process.env.MIST_PREVIEWS + '/desafio-classico-topo-com-degrade.png', Buffer.from(fadePreview, 'base64'));
+  await evaluate(() => {
+    const clip = document.getElementById('agressores').contentDocument.getElementById('cutclipmode');
+    clip.value = 'outside-all';
+    clip.dispatchEvent(new Event('change'));
+  });
+  await size(390,844,true);
+  assert.equal(await evaluate(() => {
+    const doc = document.getElementById('agressores').contentDocument;
+    doc.querySelector('[data-show-pane="sheet"]').click();
+    const preview = doc.getElementById('outer').getBoundingClientRect();
+    const box = doc.querySelector('.classic-card').getBoundingClientRect();
+    return box.left - preview.left > 20 && preview.right - box.right > 20 && box.top - preview.top > 20;
+  }), true, 'A quebra de moldura ficou sem margem na prévia estreita do Clássico');
+  await screenshot('desafio-classico-quebra-de-moldura-mobile.png');
+  await size(1440,1000);
   if (process.env.MIST_PREVIEWS) {
     const point = await evaluate(() => {
       const frame = document.getElementById('agressores');
@@ -1118,10 +1298,10 @@ try {
     await print.call('Emulation.setEmulatedMedia', { media:'print' });
     assert.equal(await print.evaluate(async () => {
       const card = document.querySelector('.challenge-card.classic-card');
-      const edges = card.querySelector('.art-overflow');
-      await Promise.all([...edges.querySelectorAll('img')].map(img => img.decode()));
-      return getComputedStyle(edges).display !== 'none' && edges.children.length === 4 &&
-        [...edges.children].every(edge => getComputedStyle(edge).overflow === 'visible');
+      const cutout = card.querySelector('.art-foreground .cut-layer');
+      await cutout.decode();
+      return card.dataset.artOverflow === 'outside-all' && getComputedStyle(cutout.closest('.art-foreground')).overflow === 'hidden' &&
+        getComputedStyle(card.querySelector('.challenge-art')).overflow === 'visible';
     }), true, 'A impressão compatível perdeu a quebra de moldura do Clássico');
     await send('Target.closeTarget', { targetId:popup.targetId });
   }
@@ -1129,7 +1309,7 @@ try {
     document.getElementById('agressores').contentWindow.sheetSnapshot.restore(original);
     document.getElementById('tab-herois').click();
   }, originalArtwork);
-  console.log('OK quebra de moldura do Clássico nas quatro direções e sobreposição no cabeçalho');
+  console.log('OK quebra de moldura do Clássico, sobreposição no cabeçalho e degradê no modo Topo');
 
   await evaluate(() => document.getElementById('open-mist-table').click());
   await until(() => evaluate(() => table.open), 'Mesa indisponível para testar o assistente');
