@@ -46,6 +46,18 @@ export async function checkSessions({ host, createGuest, until, screenshot }) {
     await until(() => client.evaluate(() => get('cloud-editor-frame')?.contentDocument.getElementById('sheet-save-bar') &&
       get('cloud-campaigns').textContent.includes('Arcanuum')), name + ' não entrou na campanha');
   }
+  await guest.evaluate(() => {
+    get('tab-library').click();
+    const source = get('sheet-library-source');
+    source.value = 'cloud';
+    source.dispatchEvent(new Event('change'));
+  });
+  await until(() => guest.evaluate(() => [...get('sheet-library-items').querySelectorAll('.mist-hero-card')]
+    .some(card => card.textContent.includes('Kael Dravannis'))), 'A Biblioteca não exibiu a carta da conta');
+  await guest.evaluate(() => get('sheet-library-items').querySelector('[aria-label="Abrir ficha “Kael Dravannis”"]').click());
+  await until(() => guest.evaluate(() => !get('editors').hidden && get('tab-herois').getAttribute('aria-selected') === 'true' &&
+    get('cloud-editor-frame')?.contentWindow.sheetSnapshot.snapshot().fields.nome === 'Kael Dravannis'),
+  'A carta da conta não reabriu o editor de Heróis');
   await host.evaluate(() => press(get('cloud-campaigns'), 'Sessões compartilhadas'));
   await until(() => host.evaluate(() => document.querySelector('.mist-session-dialog input[name=title]')),
     'Criação da sessão indisponível');

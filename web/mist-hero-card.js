@@ -26,7 +26,7 @@
     }
     return {
       name:text(fields.nome) || text(fallbackName) || 'Herói sem nome',
-      epithet:text(fields.titulo), layers:{ bg:{ ...data.layers?.bg }, cut:{ ...data.layers?.cut } },
+      epithet:text(fields.titulo), layers:{ bg:{ ...data.layers?.bg }, cut:{ ...data.layers?.cut }, portrait:{ ...data.layers?.portrait } },
       fallbackArt, backpack:backpack.filter(Boolean),
       hasCutout:Boolean(artSource(data.layers?.cut)), breakFrame:data.layers?.cut?.cardBreak === true,
       promise:[1,2,3,4,5].filter(index => checks['promessa_' + index]).length, pages:pages.length ? pages : [[]],
@@ -43,10 +43,27 @@
     }));
   }
 
-  function positionArt(image, layer) {
+  function artAppearance(layer, kind) {
+    const transform = layer.cardTransform || {};
+    const fit = transform.fit ?? layer.fit;
+    const opacity = Number(transform.opacity ?? layer.opacity ?? 100);
+    return {
+      fit: ['cover', 'contain', 'fill'].includes(fit) ? fit : kind === 'cut' ? 'contain' : 'cover',
+      opacity: Number.isFinite(opacity) ? Math.max(0, Math.min(100, opacity)) : 100,
+      rotation: Number(transform.rotation ?? layer.rotation) || 0,
+    };
+  }
+
+  function positionArt(image, layer, kind) {
     const { x, y, scale } = artPosition(layer);
-    const rotate = image.tagName === 'IMG' ? +layer.rotation || 0 : 0;
-    image.style.transform = `translate(${x / 7.92}cqw, ${y / 7.92}cqw) scale(${Math.max(.01, scale / 100)}) rotate(${rotate}deg)`;
+    let rotation = 0;
+    if (image.tagName === 'IMG') {
+      const look = artAppearance(layer, kind);
+      image.style.objectFit = look.fit;
+      image.style.opacity = look.opacity / 100;
+      rotation = look.rotation;
+    }
+    image.style.transform = `translate(${x / 7.92}cqw, ${y / 7.92}cqw) scale(${Math.max(.01, scale / 100)}) rotate(${rotation}deg)`;
   }
 
   function illustration(doc, hero, kind) {
@@ -57,29 +74,22 @@
       const image = ui.node(doc, 'img');
       image.src = source;
       image.alt = '';
-      image.style.objectFit = ['cover','contain','fill'].includes(layer.fit) ? layer.fit : kind === 'bg' ? 'cover' : 'contain';
-      const opacity = Number(layer.opacity ?? 100);
-      image.style.opacity = Number.isFinite(opacity) ? Math.max(0, Math.min(100, opacity)) / 100 : 1;
-      positionArt(image, layer);
+      positionArt(image, layer, kind);
       image.onerror = () => { image.hidden = true; };
       art.append(image);
     } else if (kind === 'bg' && hero.fallbackArt) {
       const image = ui.node(doc, 'div', '', 'mist-hero-art-default');
       image.style.backgroundImage = hero.fallbackArt;
-      positionArt(image, layer);
+      positionArt(image, layer, kind);
       art.append(image);
     }
     return art;
   }
 
-  function artControls(hero, preview, save) {
+  function artControls(hero, preview, { setArtTransform, setPortrait, assetOwner, draw, report }) {
     const panel = ui.node(document, 'details', '', 'mist-form-section mist-hero-card-art-editor');
-    const choices = [];
-    if (hero.fallbackArt || artSource(hero.layers.bg)) choices.push(['bg', 'Imagem de fundo']);
-    if (hero.hasCutout) choices.push(['cut', 'Recorte transparente']);
-    if (!choices.length) return null;
-
-    const select = ui.select(document, 'Camada da imagem', choices, hero.breakFrame && hero.hasCutout ? 'cut' : choices[0][0]);
+    const select = ui.select(document, 'Camada da imagem', []);
+    const layerField = ui.field(document, 'Camada', select);
     const fields = ui.node(document, 'div', '', 'mist-hero-card-art-values');
     const inputs = {};
     const apply = transform => {
@@ -87,10 +97,11 @@
       const layer = hero.layers[kind];
       if (transform) layer.cardTransform = transform;
       else delete layer.cardTransform;
-      save(kind, transform);
+      setArtTransform(kind, transform);
       const image = preview.querySelector('.mist-hero-art-' + kind)?.firstElementChild;
-      if (image) positionArt(image, layer);
+      if (image) positionArt(image, layer, kind);
       reset.disabled = !layer.cardTransform;
+      report('');
     };
     const reset = ui.button(document, 'Usar ajustes da ficha', () => {
       apply(null);
@@ -98,10 +109,22 @@
     });
     const sync = () => {
       const layer = hero.layers[select.value];
+      layerField.hidden = fields.hidden = reset.hidden = !layer;
+      if (!layer) return;
       const values = artPosition(layer);
       for (const [key, input] of Object.entries(inputs)) input.value = values[key];
       reset.disabled = !layer.cardTransform;
+      reset.textContent = select.value === 'portrait' ? 'Restaurar enquadramento' : 'Usar ajustes da ficha';
     };
+    function updateLayers(selected) {
+      const choices = [];
+      if (hero.fallbackArt || artSource(hero.layers.bg)) choices.push(['bg', 'Imagem de fundo']);
+      if (hero.hasCutout) choices.push(['cut', 'Recorte transparente']);
+      if (artSource(hero.layers.portrait)) choices.push(['portrait', 'Retrato']);
+      select.replaceChildren(...choices.map(([value, name]) => new Option(name, value)));
+      if (choices.some(([value]) => value === selected)) select.value = selected;
+      sync();
+    }
     for (const [key, [label, min, max]] of Object.entries(artFields)) {
       const input = ui.input(document, label);
       input.type = 'number';
@@ -118,8 +141,52 @@
       fields.append(ui.field(document, label, input));
     }
     select.onchange = sync;
-    panel.append(ui.node(document, 'summary', 'Ajustar imagens'), ui.field(document, 'Camada', select), fields, reset);
-    sync();
+    panel.append(ui.node(document, 'summary', 'Ajustar imagens'), layerField, fields, reset);
+    if (setPortrait) {
+      const actions = ui.node(document, 'div', '', 'mist-controls mist-hero-card-portrait-tools');
+      const file = ui.node(document, 'input');
+      file.type = 'file';
+      file.accept = 'image/*';
+      file.hidden = true;
+      file.setAttribute('aria-label', 'Arquivo do retrato');
+      const upload = ui.button(document, '', () => file.click());
+      const choose = ui.button(document, 'Retrato da biblioteca', () => change(() => window.MistAssetLibrary.choose(assetOwner)));
+      const remove = ui.button(document, 'Remover retrato', () => updatePortrait(''));
+      const updateButtons = () => {
+        const hasPortrait = Boolean(artSource(hero.layers.portrait));
+        upload.textContent = hasPortrait ? 'Trocar retrato' : 'Adicionar retrato';
+        remove.hidden = !hasPortrait;
+      };
+      function updatePortrait(source) {
+        hero.layers.portrait = source ? { ...hero.layers.portrait, url:source } : {};
+        setPortrait(source ? hero.layers.portrait : null);
+        updateButtons();
+        updateLayers(source ? 'portrait' : select.value);
+        draw();
+        report(source ? 'Retrato pronto para salvar.' : 'Retrato removido da prévia.');
+      }
+      async function change(load) {
+        for (const button of [upload, choose, remove]) button.disabled = true;
+        report('');
+        try {
+          const source = await load();
+          if (source && dialog.open && panel.isConnected) updatePortrait(source);
+        } catch (error) {
+          report(error.message || 'Não foi possível abrir o retrato.');
+        } finally {
+          for (const button of [upload, choose, remove]) button.disabled = false;
+        }
+      }
+      file.onchange = () => {
+        const selected = file.files[0];
+        file.value = '';
+        if (selected) void change(() => window.MistAssets.importFile(selected, assetOwner));
+      };
+      updateButtons();
+      actions.append(upload, choose, remove, file);
+      panel.append(actions);
+    }
+    updateLayers(hero.breakFrame && hero.hasCutout ? 'cut' : undefined);
     return panel;
   }
 
@@ -179,12 +246,26 @@
   function face(doc, hero, page, back) {
     const stage = ui.node(doc, 'div', '', 'mist-hero-card-stage');
     const card = ui.node(doc, 'article', '', 'mist-hero-card');
+    const breakFrame = !back && hero.hasCutout && hero.breakFrame;
     card.dataset.side = back ? 'back' : 'front';
-    card.toggleAttribute('data-break-frame', !back && hero.hasCutout && hero.breakFrame);
+    card.toggleAttribute('data-break-frame', breakFrame);
     card.setAttribute('aria-label', `${hero.name}, ${back ? 'verso' : 'frente'}`);
-    if (!back) card.append(illustration(doc, hero, 'bg'), illustration(doc, hero, 'cut'));
+    if (!back) {
+      const cutout = illustration(doc, hero, 'cut');
+      card.append(illustration(doc, hero, 'bg'));
+      if (breakFrame) {
+        const frame = ui.node(doc, 'div', '', 'mist-hero-art mist-hero-art-break');
+        frame.append(cutout);
+        card.append(frame);
+      } else card.append(cutout);
+      if (artSource(hero.layers.portrait)) card.append(illustration(doc, hero, 'portrait'));
+    }
     const head = ui.node(doc, 'header', '', 'mist-hero-card-title');
-    head.append(ui.node(doc, 'h3', hero.name), ui.node(doc, 'p', back ? 'Missões e evolução' : hero.epithet));
+    const name = ui.node(doc, 'h3', hero.name);
+    name.title = hero.name;
+    const subtitle = ui.node(doc, 'p', back ? 'Missões e evolução' : hero.epithet);
+    subtitle.title = subtitle.textContent;
+    head.append(name, subtitle);
     const stack = ui.node(doc, 'div', '', 'mist-hero-theme-stack');
     for (const theme of hero.pages[page]) stack.append(themePanel(doc, theme, back));
     const footer = ui.node(doc, 'footer', '', 'mist-hero-card-banner');
@@ -223,13 +304,16 @@
     popup.print();
   }
 
-  function open(data, { name, background, setBreakFrame, editCutout, setArtTransform } = {}) {
+  function open(data, { name, background, setBreakFrame, editCutout, setArtTransform, saveArtView, setPortrait, assetOwner } = {}) {
     const hero = project(data, name, background);
     let page = 0;
     let back = false;
     const title = ui.node(document, 'h2', 'Carta de Herói');
     title.id = 'mist-hero-card-heading';
     const stage = ui.node(document, 'div', '', 'mist-hero-card-preview');
+    const status = ui.node(document, 'p', '', 'mist-hero-card-save-status');
+    status.setAttribute('role', 'status');
+    const report = message => { status.textContent = message; };
     const flip = ui.button(document, 'Ver verso', () => { back = !back; draw(); });
     const pages = ui.select(document, 'Carta de Herói', hero.pages.map((_, index) => [index, `Carta ${index + 1} de ${hero.pages.length}`]));
     pages.onchange = () => { page = +pages.value; draw(); };
@@ -243,6 +327,7 @@
       toggle.onchange = () => {
         hero.breakFrame = toggle.checked;
         setBreakFrame(hero.breakFrame);
+        report('');
         draw();
       };
       frontControl = ui.field(document, 'Quebra de moldura', toggle);
@@ -255,7 +340,7 @@
     }
     if (frontControl) controls.append(frontControl);
     controls.append(flip);
-    const composition = setArtTransform ? artControls(hero, stage, setArtTransform) : null;
+    const composition = setArtTransform ? artControls(hero, stage, { setArtTransform, setPortrait, assetOwner, draw, report }) : null;
     function draw() {
       flip.textContent = back ? 'Ver frente' : 'Ver verso';
       if (frontControl) frontControl.hidden = back;
@@ -264,14 +349,38 @@
     }
     const printButton = ui.button(document, 'Imprimir / PDF', () => void print(hero));
     printButton.dataset.variant = 'primary';
-    dialog.replaceChildren(title, controls, ...(composition ? [composition] : []), stage, ui.dialogFooter(document,
-      ui.button(document, 'Fechar', () => dialog.close()), printButton));
+    const footer = ui.dialogFooter(document, ui.button(document, 'Fechar', () => dialog.close()), printButton);
+    if (saveArtView && setArtTransform) {
+      const save = ui.button(document, 'Salvar visual da carta', async () => {
+        save.disabled = true;
+        report('Salvando visual…');
+        try {
+          for (const [kind, layer] of Object.entries(hero.layers)) {
+            if (!artSource(layer) && !(kind === 'bg' && hero.fallbackArt)) continue;
+            layer.cardTransform = { ...artPosition(layer), ...artAppearance(layer, kind) };
+            setArtTransform(kind, layer.cardTransform);
+          }
+          report(await saveArtView());
+        } catch (error) {
+          report(error.message || 'Não foi possível salvar o visual.');
+        } finally {
+          save.disabled = false;
+        }
+      });
+      save.dataset.variant = 'primary';
+      printButton.removeAttribute('data-variant');
+      footer.insertBefore(save, printButton);
+    }
+    dialog.replaceChildren(title, controls, ...(composition ? [composition] : []), stage, status, footer);
     draw();
     if (!dialog.isConnected) document.body.append(dialog);
     if (!dialog.open) dialog.showModal();
     dialog.scrollTop = 0;
   }
 
-  window.MistHeroCard = Object.freeze({ open });
+  window.MistHeroCard = Object.freeze({
+    open,
+    preview: (data, { name, background } = {}) => face(document, project(data, name, background), 0, false),
+  });
   document.addEventListener('game-accountchange', () => { if (dialog.open) dialog.close(); });
 })();

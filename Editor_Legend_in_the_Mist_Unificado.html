@@ -7,7 +7,7 @@
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; }
 body { display: flex; flex-direction: column; height: 100dvh; }
 #navigation {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1fr);
   align-items: center; gap: 12px; padding: 9px 18px; min-height: 58px;
   background: #191815; border-bottom: 1px solid #42392d; flex: none; z-index: 1;
 }
@@ -77,36 +77,55 @@ body.game-view #navigation { display: none; }
 #game-choices button { width: 100%; text-align: left; overflow-wrap: anywhere; }
 #game-open-status { margin: 8px 12px 0; }
 #game-open-status:empty { display: none; }
-#sheet-library-dialog {
-  width: min(580px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
-  padding: 14px; border: 1px solid #78614d; border-radius: 8px; background: #211d1a; color: #f4ead7;
+#sheet-library {
+  flex: 1; min-height: 0; overflow: auto; color: #f4ead7;
+  background: radial-gradient(ellipse at 50% 0%, #312921, #1d1b18 68%);
 }
-#sheet-library-dialog::backdrop { background: #000a; }
-#sheet-library-dialog header {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px;
+.sheet-library-content { max-width: 1320px; margin-inline: auto; padding: clamp(16px, 3vw, 36px); }
+.sheet-library-toolbar {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 12px; padding-bottom: 14px; border-bottom: 1px solid #514438;
 }
-#sheet-library-dialog h2 { font-size: 18px; margin: 0; }
-#sheet-library-dialog :is(button, select) {
+#sheet-library-title { font: 600 clamp(22px, 3vw, 32px)/1.1 Georgia, serif; margin: 0; }
+.sheet-library-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#sheet-library :is(button, select) {
   border: 1px solid #78614d; border-radius: 6px; background: #302621;
   color: inherit; padding: 6px 10px; font: inherit;
 }
-#sheet-library-source { margin-left: 5px; }
+#sheet-library button:not(:disabled) { cursor: pointer; }
+#sheet-library button:not(:disabled):hover { background: #463526; }
+#sheet-library :is(button, select):focus-visible { outline: 2px solid #f1cb91; outline-offset: 2px; }
+#sheet-library #sheet-library-new { border-color: #a78151; background: #513c27; }
+#sheet-library-status { color: #d6c3aa; }
 #sheet-library-items { display: grid; gap: 6px; list-style: none; padding: 0; margin: 10px 0 0; }
-#sheet-library-items li {
+#sheet-library-items > li {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px;
   padding: 8px 10px; border: 1px solid #514438; border-radius: 6px;
 }
-#sheet-library-items strong { display: block; overflow-wrap: anywhere; }
-#sheet-library-items span { display: block; color: #aebc9e; font-size: 12px; }
+#sheet-library-items[data-kind=herois] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 280px));
+  gap: 16px; justify-content: start; margin-top: 18px;
+}
+#sheet-library-items[data-kind=herois] > li {
+  position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto auto;
+  align-items: start; min-width: 0; padding: 8px; background: #26211c;
+}
+.sheet-library-card[aria-busy=true] { aspect-ratio: 63 / 88; background: #302820; border-radius: 7px; }
+.sheet-library-name { display: block; overflow-wrap: anywhere; }
+.sheet-library-name[hidden] { display: none; }
+.sheet-library-label { min-width: 0; }
+.sheet-library-chip { display: block; color: #aebc9e; font-size: 12px; }
 #sheet-library-items [data-tone=pending] { color: #ecc087; }
-#sheet-library-items .sheet-library-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+#sheet-library-items .sheet-library-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 #sheet-library-items .sheet-library-actions button { white-space: nowrap; }
 #sheet-library-items .sheet-library-remove { color: #f2b6a9; }
 #sheet-library-status:empty, #sheet-library-items:empty, #sheet-library-login[hidden] { display: none; }
 @media (max-width: 440px) {
-  #sheet-library-items li { grid-template-columns: minmax(0, 1fr); }
+  #sheet-library-items > li { grid-template-columns: minmax(0, 1fr); }
+  #sheet-library-items[data-kind=herois] { justify-content: center; }
+  #tabs button { padding-inline: 8px; }
 }
-@media (max-width: 650px) {
+@media (max-width: 760px) {
   #navigation { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 8px 12px; }
   #navigation h1 { font-size: 17px; gap: 7px; }
   #navigation h1::before { width: 10px; height: 10px; margin-inline: 3px; }
@@ -873,6 +892,7 @@ loadData = function (data) {
   const tags = heroStory.readBackpack(data, heroStoryOwner);
   const projected = heroStory.writeBackpack(structuredClone(data), heroStoryOwner, tags, heroStoryThemes);
   loadMainHero(projected);
+  if (projected.layers?.portrait?.url) layers.portrait = { ...projected.layers.portrait };
   const visible = new Set();
   for (const row of primaryBackpackRows) {
     const key = row.querySelector('[data-field]').dataset.field;
@@ -1338,6 +1358,13 @@ if (heroCardPreviewBar) {
         else delete layers[kind].cardTransform;
         notifyHeroPageChange();
       };
+      options.setPortrait = portrait => {
+        if (portrait) layers.portrait = { ...portrait };
+        else delete layers.portrait;
+        notifyHeroPageChange();
+      };
+      options.assetOwner = window.mistAssetOwner || '';
+      options.saveArtView = () => parent.mistEditors.saveCardView(window.frameElement);
       options.editCutout = () => {
         const url = $('cuturl');
         url.closest('details').open = true;
@@ -1623,7 +1650,7 @@ body.editor-viewer:not(.play-mode) :is(#main, main).editor-stage { grid-template
 #sheet-save-status:empty, .sheet-save-actions [hidden] { display: none; }
 #localUpdate[hidden] { display: none !important; }
 </style>
-</head><body><header id="navigation"><h1>Legend in the Mist</h1><nav id="tabs" role="tablist" aria-label="Tipo de ficha"><button id="tab-herois" role="tab" aria-controls="herois" aria-selected="true" tabindex="0">Heróis</button><button id="tab-agressores" role="tab" aria-controls="agressores" aria-selected="false" tabindex="-1">Desafios</button></nav><button id="open-mist-table" type="button">Mesa de Jogo</button><div id="navigation-actions"></div></header><main id="editors"><iframe id="herois" title="Editor de Heróis" role="tabpanel" aria-labelledby="tab-herois"></iframe><iframe id="agressores" title="Editor de Desafios" role="tabpanel" aria-labelledby="tab-agressores" aria-hidden="true" class="inactive" inert></iframe></main>
+</head><body><header id="navigation"><h1>Legend in the Mist</h1><nav id="tabs" role="tablist" aria-label="Área do aplicativo"><button id="tab-library" role="tab" aria-controls="sheet-library" aria-selected="true" tabindex="0">Biblioteca</button><button id="tab-herois" role="tab" aria-controls="herois" aria-selected="false" tabindex="-1">Heróis</button><button id="tab-agressores" role="tab" aria-controls="agressores" aria-selected="false" tabindex="-1">Desafios</button></nav><button id="open-mist-table" type="button">Mesa de Jogo</button><div id="navigation-actions"></div></header><main id="editors" hidden><iframe id="herois" title="Editor de Heróis" role="tabpanel" aria-labelledby="tab-herois" aria-hidden="true" class="inactive" inert></iframe><iframe id="agressores" title="Editor de Desafios" role="tabpanel" aria-labelledby="tab-agressores" aria-hidden="true" class="inactive" inert></iframe></main>
 <div id="game-actions">
   <span id="game-feedback" role="status"></span>
   <button id="game-open" type="button" hidden>Abrir ficha</button>
@@ -1631,20 +1658,29 @@ body.editor-viewer:not(.play-mode) :is(#main, main).editor-stage { grid-template
   <button id="game-mist-table" type="button" hidden>Mesa de Jogo</button>
   <button id="leave-game" type="button" hidden>Sair do jogo</button>
 </div>
-<dialog id="sheet-library-dialog" aria-labelledby="sheet-library-title">
-  <header><h2 id="sheet-library-title">Biblioteca de fichas</h2><button id="sheet-library-close" type="button">Fechar</button></header>
-  <label>Mostrar
-    <select id="sheet-library-source">
+<section id="sheet-library" role="tabpanel" aria-labelledby="tab-library">
+  <div class="sheet-library-content">
+    <div class="sheet-library-toolbar">
+      <h2 id="sheet-library-title">Biblioteca de fichas</h2>
+      <div class="sheet-library-filters">
+        <select id="sheet-library-kind" aria-label="Tipo de ficha">
+          <option value="herois">Heróis</option>
+          <option value="agressores">Desafios</option>
+        </select>
+        <select id="sheet-library-source" aria-label="Origem das fichas">
       <option value="all">Todas as fichas</option>
       <option value="local">Neste dispositivo</option>
       <option value="cloud">Na conta e pendentes</option>
-    </select>
-  </label>
-  <p id="sheet-library-status" role="status"></p>
-  <button id="sheet-library-login" type="button" hidden>Entrar na conta</button>
-  <button id="sheet-library-art" type="button">Biblioteca de ilustrações</button>
-  <ul id="sheet-library-items"></ul>
-</dialog>
+        </select>
+        <button id="sheet-library-new" type="button">Novo herói</button>
+        <button id="sheet-library-art" type="button">Biblioteca de ilustrações</button>
+        <button id="sheet-library-login" type="button" hidden>Entrar na conta</button>
+      </div>
+    </div>
+    <p id="sheet-library-status" role="status">Carregando fichas…</p>
+    <ul id="sheet-library-items"></ul>
+  </div>
+</section>
 <dialog id="game-open-dialog" aria-labelledby="game-open-title">
   <header><h2 id="game-open-title">Abrir ficha no jogo</h2><button id="game-open-close" type="button">Fechar</button></header>
   <p id="game-open-status" role="status"></p>
@@ -2240,6 +2276,7 @@ $('outer').classList.add('challenge-outer');
 $('outer').style.removeProperty('width');
 $('outer').style.removeProperty('height');
 cardHost.className = 'challenge-card-host';
+cardHost.style.removeProperty('transform');
 $('outer').before(challengeSession);
 $('zoomPreview').add(new Option('125%', '1.25'));
 $('zoomPreview').add(new Option('150%', '1.5'));
@@ -2960,7 +2997,8 @@ resize = function () {
   outer.classList.toggle('fixed-zoom', zoom !== 'auto');
   const slots = cardHost.querySelectorAll('.challenge-slot');
   const available = Math.max(0, outer.clientWidth - 2);
-  if (available > 0) fitText(cardHost);
+  if (!available) return;
+  fitText(cardHost);
   const column = showGroup && slots.length > 1 && available >= 780 ? (available - 14) / 2 : available;
   for (const slot of slots) {
     const article = slot.firstElementChild;
@@ -3752,6 +3790,17 @@ const gameDialog = $('game-open-dialog');
 const gameCards = new Map();
 window.mistEditors = Object.freeze({
   source: editorDocument,
+  async saveCardView(frame) {
+    const local = frame.contentWindow.sheetLibrary;
+    if (local) {
+      await local.saveCurrent();
+      const error = local.storageState().error;
+      if (error) throw new Error(error);
+      return 'Visual salvo neste dispositivo.';
+    }
+    await window.sheetAccount.flushDraft();
+    return 'Visual salvo nas alterações da conta.';
+  },
   flushDrafts: () => Promise.all(keys.map(key => $(key).contentWindow.sheetLibrary.flushDraft())),
   normalizeChallenge: data => $('agressores').contentWindow.mistChallenge.normalize(data),
   current: kind => {
@@ -3875,30 +3924,55 @@ async function saveEditor(frame, shortcut = false) {
   }
 }
 
-const sheetLibraryDialog = $('sheet-library-dialog');
+const sheetLibraryPage = $('sheet-library');
+const libraryKind = $('sheet-library-kind');
 let libraryVersion = 0;
 let libraryAccountRefresh = false;
+let libraryWaiting = false;
+let libraryObserver;
 async function refreshSheetLibrary(feedback = '') {
   const version = ++libraryVersion;
   libraryAccountRefresh = false;
-  const kind = activeEditor().dataset.kind || activeEditor().id;
+  const kind = libraryKind.value;
   $('sheet-library-title').textContent = kind === 'herois' ? 'Biblioteca de Heróis' : 'Biblioteca de Desafios';
   const library = $(kind).contentWindow.sheetLibrary;
+  const storage = library?.storageState();
   const source = $('sheet-library-source');
   source.disabled = false;
+  libraryKind.disabled = false;
   const filter = source.value;
   const list = $('sheet-library-items');
   const status = $('sheet-library-status');
-  const current = () => libraryVersion === version && sheetLibraryDialog.open;
+  const newSheet = $('sheet-library-new');
+  newSheet.textContent = kind === 'herois' ? 'Novo herói' : 'Novo desafio';
+  newSheet.disabled = !storage?.ready || storage.busy;
+  const current = () => libraryVersion === version && !sheetLibraryPage.hidden;
   const hasCloud = window.sheetAccount?.canSave();
   list.replaceChildren();
+  list.dataset.kind = kind;
   status.textContent = 'Carregando fichas…';
   $('sheet-library-login').hidden = filter === 'local' || !window.sheetAccount || hasCloud;
+  libraryObserver?.disconnect();
+  libraryWaiting = !storage?.ready && !storage?.error && filter !== 'cloud';
+  if (libraryWaiting) return;
+  const previews = new Map();
+  libraryObserver = new IntersectionObserver(entries => {
+    for (const { target, isIntersecting } of entries) {
+      if (!isIntersecting || !current()) continue;
+      libraryObserver.unobserve(target);
+      const render = previews.get(target);
+      previews.delete(target);
+      void render();
+    }
+  }, { root:sheetLibraryPage, rootMargin:'260px' });
+  const background = kind === 'herois' && storage?.ready ? window.mistEditors.heroBackground() : '';
   let localError = '', cloudError = '', busy = false;
   function setBusy(value) {
     busy = value;
     for (const control of list.querySelectorAll('button')) control.disabled = value;
     source.disabled = value;
+    libraryKind.disabled = value;
+    newSheet.disabled = value || !library?.storageState().ready;
   }
   function finish() {
     if (version !== libraryVersion) return;
@@ -3909,27 +3983,32 @@ async function refreshSheetLibrary(feedback = '') {
     for (const entry of entries) {
       const item = document.createElement('li');
       const label = document.createElement('div');
+      label.className = 'sheet-library-label';
       const name = document.createElement('strong');
+      name.className = 'sheet-library-name';
       name.textContent = entry.name;
       const chip = document.createElement('span');
+      chip.className = 'sheet-library-chip';
       chip.textContent = entry.source;
       chip.dataset.tone = entry.tone;
       label.append(name, chip);
       const controls = document.createElement('div');
       controls.className = 'sheet-library-actions';
-      controls.append(gameButton('Abrir', async () => {
+      const open = gameButton('Abrir ficha', async () => {
         if (busy || !current()) return;
         setBusy(true);
         status.textContent = 'Abrindo ficha…';
         try {
           await entry.open();
-          if (sheetLibraryDialog.open) sheetLibraryDialog.close();
+          activate(kind);
         } catch (error) {
           status.textContent = error.message || 'Não foi possível abrir a ficha.';
         } finally {
           finish();
         }
-      }));
+      });
+      open.setAttribute('aria-label', 'Abrir ficha “' + entry.name + '”');
+      controls.append(open);
       if (entry.remove) {
         const removeLabel = entry.removeLabel || 'Excluir da nuvem';
         const remove = gameButton(removeLabel, async () => {
@@ -3949,6 +4028,27 @@ async function refreshSheetLibrary(feedback = '') {
         controls.append(remove);
       }
       for (const control of controls.children) control.disabled = busy;
+      if (kind === 'herois' && entry.readData) {
+        const card = document.createElement('div');
+        card.className = 'sheet-library-card';
+        card.setAttribute('aria-busy', 'true');
+        item.append(card);
+        previews.set(card, async () => {
+          try {
+            const data = await entry.readData();
+            if (!current()) return;
+            const preview = data && window.MistHeroCard?.preview(data, { name:entry.name, background });
+            if (!preview) { card.remove(); return; }
+            card.append(preview);
+            name.hidden = true;
+          } catch {
+            card.remove();
+          } finally {
+            card.removeAttribute('aria-busy');
+          }
+        });
+        libraryObserver.observe(card);
+      }
       item.append(label, controls);
       list.append(item);
     }
@@ -3969,11 +4069,13 @@ async function refreshSheetLibrary(feedback = '') {
         name: record.name, source: state.id === record.id && state.changed ? 'Alterações por salvar · Dispositivo' : 'Neste dispositivo',
         tone: state.id === record.id && state.changed ? 'pending' : 'saved',
         open: () => openLocal(record.id),
+        readData: async () => (await library.load(record.id))?.data,
         removeLabel: 'Excluir do dispositivo',
         remove: () => library.deleteSaved(record),
       }));
       if (!state.id && state.changed) {
-        entries.unshift({ name: 'Rascunho aberto', source: 'Neste dispositivo', tone: 'pending', open: () => openLocal() });
+        entries.unshift({ name: 'Rascunho aberto', source: 'Rascunho aberto · Neste dispositivo', tone: 'pending', open: () => openLocal(),
+          readData: () => $(kind).contentWindow.sheetSnapshot.snapshot() });
       }
       append(entries);
     } catch {
@@ -3995,18 +4097,27 @@ async function refreshSheetLibrary(feedback = '') {
   status.textContent = feedback || localError || cloudError ||
     (!list.children.length ? filter === 'cloud' && !hasCloud ? 'Entre na conta para acessar as fichas da nuvem.' : 'Nenhuma ficha encontrada.' : '');
 }
-$('sheet-library-close').onclick = () => sheetLibraryDialog.close();
+libraryKind.onchange = () => refreshSheetLibrary();
 $('sheet-library-source').onchange = () => refreshSheetLibrary();
 $('sheet-library-login').onclick = () => window.sheetAccount?.openAccount();
 $('sheet-library-art').onclick = () => window.MistAssetLibrary.open();
+$('sheet-library-new').onclick = async () => {
+  const kind = libraryKind.value;
+  try {
+    await window.sheetAccount?.closeAccountEditor(kind);
+    activate(kind);
+    $(kind).contentDocument.getElementById('blank').click();
+  } catch (error) {
+    $('sheet-library-status').textContent = error.message || 'Não foi possível criar uma ficha.';
+  }
+};
 function openSheetLibrary() {
-  if (!sheetLibraryDialog.open) sheetLibraryDialog.showModal();
-  void refreshSheetLibrary();
+  activate('library', true);
 }
 document.addEventListener('sheetaccountchange', () => {
   updateSaveBar(activeEditor());
   const source = $('sheet-library-source');
-  if (!sheetLibraryDialog.open || source.value === 'local') return;
+  if (sheetLibraryPage.hidden || source.value === 'local') return;
   if (source.disabled) libraryAccountRefresh = true;
   else void refreshSheetLibrary();
 });
@@ -4237,7 +4348,7 @@ function handleEditorShortcut(event){
  if(event.defaultPrevented||event.isComposing||event.repeat||document.body.classList.contains('game-view')||
     document.querySelector('dialog[open]'))return;
  const doc=activeEditor()?.contentDocument;
- if(!doc||doc.querySelector('dialog[open]'))return;
+ if(doc?.querySelector('dialog[open]'))return;
  const openLink=$('open-link');
  if(event.code==='KeyO'&&event.altKey&&event.shiftKey&&!event.ctrlKey&&!event.metaKey&&openLink){
   event.preventDefault();
@@ -4246,7 +4357,7 @@ function handleEditorShortcut(event){
  }
  if(!(event.ctrlKey||event.metaKey)||event.altKey||event.shiftKey)return;
  const key=event.key.toLowerCase();
- const button=doc.getElementById(key==='s'?'save-sheet':key==='p'?'print':'');
+ const button=doc?.getElementById(key==='s'?'save-sheet':key==='p'?'print':'');
  if(!button)return;
  event.preventDefault();
  if(key==='s')void saveEditor(activeEditor(),true);
@@ -4272,6 +4383,10 @@ function watchGameMode(frame){
   doc.addEventListener('sheetstoragechange',event=>{
     if(event.detail?.reset)saveErrors.delete(frame);
     updateSaveBar(frame);
+    if (libraryWaiting && !sheetLibraryPage.hidden && frame.id === libraryKind.value) {
+      const state = frame.contentWindow.sheetLibrary?.storageState();
+      if (state?.ready || state?.error) void refreshSheetLibrary();
+    }
   });
   updateSaveBar(frame);
   for(const button of doc.querySelectorAll('[data-show-pane]')){
@@ -4311,17 +4426,57 @@ document.addEventListener('editorchange',()=>{
 });
 for(const k of keys){
  const frame=$(k);
- frame.addEventListener('load',()=>watchGameMode(frame));
+ frame.addEventListener('load',()=>{
+  watchGameMode(frame);
+  if (libraryWaiting && !sheetLibraryPage.hidden && k === libraryKind.value) void refreshSheetLibrary();
+ });
  frame.srcdoc=editorDocument(k);
 }
+const navigationTabs = ['library', ...keys];
 function activate(k,focus=false){
  document.dispatchEvent(new Event('beforeeditorchange'));
- for(const key of keys){const selected=key===k,frame=$(key),tab=$('tab-'+key);frame.classList.toggle('inactive',!selected);frame.inert=!selected;frame.setAttribute('aria-hidden',String(!selected));tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;}
+ const library = k === 'library';
+ if (library) {
+  const frame = activeEditor();
+  if (frame) libraryKind.value = frame.dataset.kind || frame.id;
+ }
+ sheetLibraryPage.hidden = !library;
+ $('editors').hidden = library;
+ for (const key of navigationTabs) {
+  const selected = key === k;
+  const tab = $('tab-' + key);
+  tab.setAttribute('aria-selected', String(selected));
+  tab.tabIndex = selected ? 0 : -1;
+  const frame = $(key);
+  if (!frame) continue;
+  frame.classList.toggle('inactive', !selected);
+  frame.inert = !selected;
+  frame.setAttribute('aria-hidden', String(!selected));
+ }
  if(focus)$('tab-'+k).focus();
  updateGameView();
  updateSaveBar(activeEditor());
- // Both editors remain mounted, so neither form nor its scroll position resets.
- try{$(k).contentWindow.dispatchEvent(new Event('resize'))}catch(e){}
+ if (library) void refreshSheetLibrary();
+ else {
+  libraryVersion++;
+  libraryObserver?.disconnect();
+  requestAnimationFrame(() => {
+   if (!$(k).inert) $(k).contentWindow.dispatchEvent(new Event('resize'));
+  });
+ }
 }
-for(const k of keys){const tab=$('tab-'+k);tab.addEventListener('click',()=>activate(k));tab.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();activate(e.key==='Home'?keys[0]:e.key==='End'?keys[1]:keys[1-keys.indexOf(k)],true)}})}
+for (const [index, key] of navigationTabs.entries()) {
+ const tab = $('tab-' + key);
+ tab.addEventListener('click', () => activate(key));
+ tab.addEventListener('keydown', event => {
+  const last = navigationTabs.length - 1;
+  const targets = { Home:0, End:last, ArrowLeft:(index + last) % (last + 1), ArrowRight:(index + 1) % (last + 1) };
+  if (!Object.hasOwn(targets, event.key)) return;
+  event.preventDefault();
+  activate(navigationTabs[targets[event.key]], true);
+ });
+}
+document.addEventListener('DOMContentLoaded', () => {
+ if (!sheetLibraryPage.hidden) void refreshSheetLibrary();
+});
 </script></body></html>

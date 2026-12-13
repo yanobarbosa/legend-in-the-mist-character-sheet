@@ -1,21 +1,21 @@
 # Estado do projeto Legend in the Mist
 
-Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata a versão **1.5.0**, de **5 de dezembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
+Relatório de referência para continuar o desenvolvimento com o ChatGPT. Retrata a versão **1.6.0**, de **13 de dezembro de 2026**. O aplicativo é um editor de fichas de RPG em português do Brasil, com Biblioteca, campanhas e Mesa de Jogo. Navegador, Electron e PWA compartilham a mesma interface. A edição de fichas e a Mesa local funcionam com armazenamento no dispositivo. A Mesa compartilhada, as contas e as fichas publicadas usam Firebase.
 
 ## Builds e publicações
 
 | Onde | Estado verificado |
 | --- | --- |
-| [Produção no Firebase](https://legend-mist-fichas.web.app/) | A versão **1.5.0** traz ajustes de ilustração nas Cartas de Herói e corrige o recorte direcional dos Desafios Clássicos. Os 33 arquivos publicados no Hosting conferem com o build validado. |
+| [Produção no Firebase](https://legend-mist-fichas.web.app/) | A versão **1.6.0** abre na Biblioteca e permite salvar o enquadramento e o retrato opcional das Cartas de Herói. Os 33 arquivos publicados conferem com o build validado. |
 | Build local com Firebase emulado | O projeto fictício `demo-legend-in-the-mist` contém a mesma configuração de regras e serve aos testes com contas isoladas. |
-| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Recebeu os ajustes das cartas antes da publicação em produção. |
-| [Releases no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases) | Os instaladores da versão **1.5.0** foram preparados para a release `v1.5.0`. |
+| [Canal de testes do Firebase](https://legend-mist-fichas--interface-s9z151gk.web.app/) | Recebeu a galeria da Biblioteca e o retrato opcional antes da publicação em produção. |
+| [Release no GitHub](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases/tag/v1.6.0) | A tag `v1.6.0` identifica a revisão dos instaladores para Windows, Arch, CachyOS, Debian e Ubuntu. |
 
-O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. Os instaladores x64 da revisão `1.5.0` ficam em `desktop/release/`.
+O desktop é um aplicativo Electron instalável, com janela e ícone próprios. O executável abre a produção por padrão e aceita o argumento `--preview-url=...` para o canal de testes autorizado. O canal usa um perfil desktop separado. Os instaladores x64 da revisão `1.6.0` ficam em `desktop/release/`.
 
-- Windows usa `Legend-in-the-Mist-Setup-1.5.0-x64.exe`, distribuído sem assinatura digital.
-- Arch e CachyOS usam `legend-in-the-mist-1.5.0-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
-- Debian e Ubuntu usam `legend-in-the-mist-1.5.0-amd64.deb`.
+- Windows usa `Legend-in-the-Mist-Setup-1.6.0-x64.exe`, distribuído sem assinatura digital.
+- Arch e CachyOS usam `legend-in-the-mist-1.6.0-x86_64.pkg.tar.zst`. O pacote atualiza a versão anterior ao instalar com `pacman -U`.
+- Debian e Ubuntu usam `legend-in-the-mist-1.6.0-amd64.deb`.
 
 O navegador e o Electron usam a mesma tipografia na navegação, nos editores, na Mesa e nos diálogos da Mochila, de Tema de História e de Desenvolvimento do Herói. Os diálogos usam campos escuros, botões padronizados e ações no rodapé. O Desenvolvimento do Herói apresenta os quatro contadores em uma grade. **Alt+Shift+O** abre a caixa **Abrir link** nos dois. O botão **Atualizar app** aparece quando o cache já preparou uma revisão nova. A atualização aguarda a gravação de rascunhos locais, pendências da conta e alterações da Mesa. Se houver outras abas abertas no mesmo perfil, o app pede para fechá-las antes de trocar a versão. Ao voltar à conexão depois de abrir o app offline, o módulo de campanhas inicializa o Firebase.
 
@@ -81,7 +81,9 @@ A barra inclui importação e exportação JSON e **Imprimir / PDF**. **Ctrl+S**
 
 Cada carta comporta até quatro Temas permanentes. Os Temas extras aparecem em cartas adicionais, selecionáveis na prévia. **Imprimir / PDF** organiza as frentes e os versos em páginas de 63 × 88 mm, na ordem de cada carta.
 
-Na frente, **Ajustar imagens** oferece posição horizontal, posição vertical e escala independentes para a imagem de fundo e o recorte transparente. Os ajustes ficam salvos por camada na ficha e valem para as cartas do Herói na prévia, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada. **Quebra de moldura** permite que o recorte passe sobre a borda, o nome e os quadros de Tema. A faixa da Mochila fica à frente da arte. O PDF recorta a arte no limite físico da página.
+Na frente, **Ajustar imagens** oferece posição horizontal, posição vertical e escala independentes para a imagem de fundo e o recorte transparente. Os ajustes ficam salvos por camada na ficha e valem para as cartas do Herói na prévia, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada. Com **Quebra de moldura**, a sobreposição do recorte fica limitada a 47% da largura, dentro da carta e acima da Mochila. O nome, o epíteto e os textos dos Temas começam à direita desse limite.
+
+A frente da carta aceita um retrato opcional à esquerda dos Temas. O jogador pode importar um arquivo ou escolher uma imagem da Biblioteca de ilustrações. O retrato tem enquadramento independente e pode ser removido. **Salvar visual da carta** guarda a composição usada na galeria da Biblioteca, na Mesa e no PDF.
 
 ### Cartas de Tema de História
 
@@ -112,7 +114,7 @@ Os Cartões de Condições reutilizam a regra dos seis marcadores. A aplicação
 
 ## Biblioteca, conta e publicação de fichas
 
-A **Biblioteca** reúne, para o tipo de ficha aberto, os registros deste dispositivo, os registros da conta e as pendências. A barra da ficha informa o estado e mostra a ação correspondente. **Excluir do dispositivo** pede confirmação para retirar uma ficha local da Biblioteca. Se a ficha excluída estiver aberta, o editor a mantém como rascunho.
+A **Biblioteca** é a tela inicial do build atual. Ela reúne fichas deste dispositivo, fichas da conta e pendências, com seleção entre Heróis e Desafios. Heróis aparecem com a frente da Carta de Herói e a ação **Abrir ficha**. **Salvar visual da carta** guarda a composição do fundo e do recorte separadamente dos ajustes da ficha. A barra da ficha informa o estado e mostra a ação correspondente. **Excluir do dispositivo** pede confirmação para retirar uma ficha local. Se a ficha excluída estiver aberta, o editor a mantém como rascunho.
 
 | Estado | Comportamento |
 | --- | --- |
@@ -190,6 +192,10 @@ Na revisão 1.4.1, o roteiro de paridade passou no Chromium e no Electron para L
 Na revisão 1.5.0, o roteiro de paridade verifica as seis opções de recorte do Desafio Clássico, incluindo os cantos e a prévia em tela estreita. Uma captura do modo Topo verifica a cor do recorte acima da moldura, à frente do separador e no desvanecimento junto à base. Nas Cartas de Herói, a regressão confere a ordem das camadas, os ajustes independentes do fundo e do recorte, o salvamento, a restauração da composição herdada e a aplicação dos ajustes na Mesa e no PDF de 63 × 88 mm.
 
 Os 19 testes unitários passaram na versão 1.5.0. O Electron empacotado para Linux passou no roteiro contra o Hosting de produção. A versão e o conteúdo dos três instaladores x64 foram conferidos, incluindo a integridade do arquivo NSIS do Windows.
+
+Na revisão 1.6.0, a paridade no Chromium e no Electron cobre a Biblioteca como tela inicial, a criação e a abertura de fichas, os limites de sobreposição da carta e o enquadramento salvo mesmo após alterações na arte da ficha. A validação do retrato inclui importação, remoção, reutilização pela Biblioteca de ilustrações, persistência e exibição na galeria, na Mesa e no PDF. A abertura de uma carta da conta também passou no Firebase emulado.
+
+A revisão 1.6.0 passou nos 19 testes unitários e no roteiro contra o Hosting de produção no Chromium e no Electron empacotado para Linux. A versão, a URL de produção e os arquivos internos dos três instaladores x64 foram conferidos.
 
 A composição da ficha de Herói foi comparada com o build anterior. Foram conferidas as dimensões e as posições relativas dos painéis. A ficha PDF de Soryan Velmort e o conteúdo integral das páginas do livro citadas na especificação não estavam disponíveis no workspace para comparação direta. A referência de regras usada na implementação inclui o material público da editora. [Recursos da Son of Oak](https://sonofoak.com/pages/legend-in-the-mist) · [Rótulos e Condições](https://sonofoak.com/blogs/news/how-to-play-legend-in-the-mist-episode-3-tags-statuses)
 

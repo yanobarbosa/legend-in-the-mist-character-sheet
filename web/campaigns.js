@@ -130,7 +130,7 @@ function clearFragment() {
 }
 
 function selectedKind() {
-  return el('tab-agressores').getAttribute('aria-selected') === 'true' ? 'agressores' : 'herois';
+  return ['herois', 'agressores'].find(kind => el('tab-' + kind).getAttribute('aria-selected') === 'true');
 }
 
 function editorFrame(kind) {
@@ -1095,6 +1095,7 @@ window.sheetAccount = {
         source: !draft ? 'Na nuvem' : draft.firstUpload ? 'Envio inicial pendente' :
           offline || published ? 'Sincronização pendente' : 'Rascunho · Ficha excluída da nuvem',
         tone: draft ? 'pending' : 'saved',
+        readData: () => JSON.parse(record.sheet),
         open: () => openAccountSheet(record, kind),
         remove: published?.owner === owner ? async () => {
           if (busy) return '';

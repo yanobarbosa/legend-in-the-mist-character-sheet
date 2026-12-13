@@ -163,6 +163,16 @@ try {
   }).catch(error=>{ if(/Inspected target navigated|context/i.test(error.message)) return false; throw error; }),
   'Aplicativo não inicializou: '+JSON.stringify(runtimeErrors));
   await ready();
+  assert.equal(await evaluate(() => document.getElementById('tab-library').getAttribute('aria-selected') === 'true' &&
+    !document.getElementById('sheet-library').hidden && document.getElementById('editors').hidden), true,
+  'O aplicativo não abriu na Biblioteca');
+  await until(() => evaluate(() => !document.getElementById('sheet-library-new').disabled), 'A Biblioteca não ficou pronta para criar um herói');
+  await evaluate(() => document.getElementById('sheet-library-new').click());
+  await until(() => evaluate(() => {
+    const library = document.getElementById('herois').contentWindow.sheetLibrary;
+    return !document.getElementById('editors').hidden && !library.storageState().busy && !library.currentId();
+  }), 'Novo herói da Biblioteca não abriu uma ficha em branco');
+  await evaluate(() => document.getElementById('tab-library').click());
   if (process.env.MIST_LAYOUT) {
     await until(() => evaluate(() => Boolean(navigator.serviceWorker.controller && window.sheetAccount)),
       'O editor não preparou o cache offline e os controles da conta');
@@ -524,7 +534,7 @@ try {
         throw Error('A exclusão não limpou o registro salvo ou não preservou a ficha aberta como rascunho');
       }
       editor.confirm = confirm;
-      document.getElementById('sheet-library-close').click();
+      document.getElementById('tab-' + editor.frameElement.id).click();
     });
   }
   await evaluate(() => {
@@ -615,7 +625,7 @@ try {
   await evaluate(() => document.getElementById('herois').contentDocument.querySelector('.editor-hero-card-button').click());
   await evaluate(() => {
     const card = document.querySelector('.mist-hero-card-dialog[open] .mist-hero-card');
-    if (card.querySelectorAll('.mist-hero-theme').length !== 4 || !card.textContent.includes('Ferramentas de cirurgião') ||
+    if (card.querySelectorAll('.mist-hero-theme').length !== 4 || card.querySelector('.mist-hero-art-portrait') || !card.textContent.includes('Ferramentas de cirurgião') ||
         card.querySelector('.mist-hero-tag[data-burned=true]')?.textContent !== 'Suturas resistentes') {
       throw Error('A frente da carta não trouxe o resumo da ficha');
     }
@@ -654,24 +664,34 @@ try {
       const cutout = card.querySelector('.mist-hero-art-cut img');
       await cutout.decode();
       cutout.style.pointerEvents = 'auto';
+      const transform = cutout.style.transform;
+      cutout.style.transform = 'scale(5)';
       const box = card.getBoundingClientRect();
-      const overhang = document.elementFromPoint(box.left - 6, box.top + box.height / 2) === cutout;
-      const frame = document.elementFromPoint(box.left + 1, box.top + box.height / 2) === cutout;
-      if (toggle.checked !== enabled || overhang !== enabled || frame !== enabled) {
-        throw Error('O recorte não respeitou a moldura da Carta de Herói');
+      const middleX = box.left + box.width / 2;
+      const middleY = box.top + box.height / 2;
+      const covers = (x, y) => document.elementsFromPoint(x, y).includes(cutout);
+      for (const [x, y] of [[box.left - 2, middleY], [box.right + 2, middleY], [middleX, box.top - 2], [middleX, box.bottom + 2]]) {
+        if (covers(x, y)) throw Error('O recorte vazou para fora da Carta de Herói');
       }
-      for (const [selector, at] of [['.mist-hero-card-title h3', .65], ['.mist-hero-theme h3', .2]]) {
-        const label = card.querySelector(selector).getBoundingClientRect();
-        const hit = document.elementFromPoint(label.left + label.width * at, label.top + label.height / 2);
-        if (enabled ? hit !== cutout : !hit?.closest(selector)) {
-          throw Error(`Ordem de sobreposição incorreta em ${selector}`);
+      const limit = box.left + box.width * .47;
+      const hasCutoutAbove = (x, y) => document.elementFromPoint(x, y) === cutout;
+      const panels = card.querySelectorAll('.mist-hero-card-title, .mist-hero-theme');
+      for (const panel of panels) {
+        const { top, height } = panel.getBoundingClientRect();
+        const y = top + height / 2;
+        if (hasCutoutAbove(limit - 3, y) !== enabled || hasCutoutAbove(limit + 3, y)) {
+          throw Error('O recorte ultrapassou o limite de sobreposição dos painéis');
         }
       }
-      const backpack = card.querySelector('.mist-hero-card-banner');
-      const footer = backpack.getBoundingClientRect();
-      if (!document.elementFromPoint(footer.left + 12, footer.top + footer.height / 2)?.closest('.mist-hero-card-banner')) {
-        throw Error('O recorte encobriu a faixa da Mochila');
+      if (enabled) {
+        const labels = card.querySelectorAll('.mist-hero-card-title h3, .mist-hero-card-title p, .mist-hero-theme h3, .mist-hero-tag');
+        if ([...labels].some(label => label.getBoundingClientRect().left < limit + 3)) {
+          throw Error('O nome ou os textos dos Temas entraram na área do recorte');
+        }
+        const footer = card.querySelector('.mist-hero-card-banner').getBoundingClientRect();
+        if (covers(footer.left + 12, footer.top + footer.height / 2)) throw Error('O recorte alcançou a faixa da Mochila');
       }
+      cutout.style.transform = transform;
       cutout.style.removeProperty('pointer-events');
     };
     await checkFrame(false);
@@ -707,32 +727,87 @@ try {
     if (art('cut').style.transform === initialCut || art('bg').style.transform === inherited) {
       throw Error('Os ajustes independentes da carta não apareceram na prévia');
     }
-    await editor.sheetLibrary.saveCurrent();
+    const portrait = document.createElement('canvas');
+    portrait.width = 90;
+    portrait.height = 120;
+    const portraitPaint = portrait.getContext('2d');
+    portraitPaint.fillStyle = '#534061';
+    portraitPaint.fillRect(0, 0, portrait.width, portrait.height);
+    portraitPaint.fillStyle = '#d4a274';
+    portraitPaint.beginPath();
+    portraitPaint.ellipse(45, 41, 22, 28, 0, 0, 2 * Math.PI);
+    portraitPaint.fill();
+    portraitPaint.fillStyle = '#a27356';
+    portraitPaint.beginPath();
+    portraitPaint.ellipse(45, 109, 39, 42, 0, 0, 2 * Math.PI);
+    portraitPaint.fill();
+    const blob = await new Promise(resolve => portrait.toBlob(resolve));
+    const file = settings.querySelector('input[type=file]');
+    const remove = [...settings.querySelectorAll('button')].find(button => button.textContent === 'Remover retrato');
+    const upload = async () => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([blob], 'Retrato de teste.png', { type:'image/png' }));
+      file.files = transfer.files;
+      file.dispatchEvent(new Event('change'));
+      while (remove.disabled) await new Promise(resolve => setTimeout(resolve, 20));
+      await art('portrait').decode();
+      if (layer.value !== 'portrait') throw Error('O retrato não foi selecionado para enquadrar');
+    };
+    await upload();
+    remove.click();
+    if (dialog.querySelector('.mist-hero-art-portrait') || editor.sheetSnapshot.snapshot().layers.portrait) {
+      throw Error('O retrato não pôde ser removido');
+    }
+    [...settings.querySelectorAll('button')].find(button => button.textContent === 'Retrato da biblioteca').click();
+    let choosePortrait;
+    for (let attempt = 0; attempt < 60 && !choosePortrait; attempt++) {
+      choosePortrait = document.querySelector('.mist-assets-dialog [aria-label="Usar imagem Retrato de teste.png"]');
+      if (!choosePortrait) await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    if (!choosePortrait) throw Error('O retrato importado não ficou disponível na Biblioteca de ilustrações');
+    choosePortrait.click();
+    while (remove.disabled) await new Promise(resolve => setTimeout(resolve, 20));
+    await art('portrait').decode();
+    input('Y (px)', 8);
+    input('Escala (%)', 115);
+    const portraitBox = art('portrait').parentElement.getBoundingClientRect();
+    const themes = dialog.querySelector('.mist-hero-theme-stack').getBoundingClientRect();
+    if (portraitBox.left < dialog.querySelector('.mist-hero-card').getBoundingClientRect().left ||
+        portraitBox.right >= themes.left || portraitBox.top < themes.top || portraitBox.bottom > themes.bottom) {
+      throw Error('O retrato ultrapassou o espaço reservado na carta');
+    }
+    const saveVisual = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Salvar visual da carta');
+    saveVisual.click();
+    const status = dialog.querySelector('.mist-hero-card-save-status');
+    while (saveVisual.disabled) await new Promise(resolve => setTimeout(resolve, 20));
+    if (!status.textContent.includes('Visual salvo')) throw Error(status.textContent);
     const saved = await editor.sheetLibrary.load(editor.sheetLibrary.currentId());
     if (saved.data.layers.cut.cardBreak !== true) throw Error('A ficha salva perdeu a quebra de moldura');
-    const { bg, cut } = saved.data.layers;
+    const { bg, cut, portrait: savedPortrait } = saved.data.layers;
     if (bg.scale !== 100 || bg.cardTransform?.scale !== 112 || cut.scale !== 125 || cut.x !== 0 || cut.y !== 0 ||
-        cut.cardTransform?.x !== -20 || cut.cardTransform?.y !== -12 || cut.cardTransform?.scale !== 133) {
+        cut.cardTransform?.x !== -20 || cut.cardTransform?.y !== -12 || cut.cardTransform?.scale !== 133 ||
+        !savedPortrait?.url.startsWith('data:image/png') || savedPortrait.cardTransform?.y !== 8 || savedPortrait.cardTransform?.scale !== 115) {
       throw Error('Os ajustes da carta não foram salvos separadamente da ilustração da ficha');
     }
     settings.open = false;
-    return [art('bg').style.transform, art('cut').style.transform];
+    return ['bg', 'cut', 'portrait'].map(kind => art(kind).style.transform);
   });
   await screenshot('carta-de-heroi-quebra-de-moldura.png');
   await size(390,844,true);
   await evaluate(() => {
     const dialog = document.querySelector('.mist-hero-card-dialog');
     const front = dialog.querySelector('.mist-hero-card[data-break-frame]');
-    const preview = front.closest('.mist-hero-card-preview').getBoundingClientRect();
-    if (front.getBoundingClientRect().left - preview.left < 12 || dialog.scrollWidth > dialog.clientWidth + 1) {
-      throw Error('A quebra de moldura ficou sem espaço na prévia em tela estreita');
+    const frame = front.getBoundingClientRect();
+    const name = front.querySelector('.mist-hero-card-title h3').getBoundingClientRect();
+    if (name.left < frame.left + .485 * frame.width || name.right > frame.right || dialog.scrollWidth > dialog.clientWidth + 1) {
+      throw Error('O nome perdeu a área reservada na prévia da carta em tela estreita');
     }
     [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Ver verso').click();
     const card = dialog.querySelector('[data-side=back]');
     if (!card.textContent.includes('Manter a comitiva a salvo') || !card.querySelector('[aria-label="Promessa 1 de 5"]') ||
         !card.querySelector('[aria-label="Melhoria 1 de 3"]') || dialog.scrollWidth > dialog.clientWidth + 1 ||
         card.hasAttribute('data-break-frame') || !dialog.querySelector('.mist-hero-card-break').hidden ||
-        !dialog.querySelector('.mist-hero-card-art-editor').hidden) {
+        !dialog.querySelector('.mist-hero-card-art-editor').hidden || card.querySelector('.mist-hero-art-portrait')) {
       throw Error('O verso da carta não conservou a missão e as trilhas em tela estreita');
     }
   });
@@ -756,7 +831,7 @@ try {
         if (popup) popup.print = () => {};
         return popup;
       };
-      const button = document.querySelector('.mist-hero-card-dialog [data-variant=primary]');
+      const button = [...document.querySelectorAll('.mist-hero-card-dialog button')].find(button => button.textContent === 'Imprimir / PDF');
       button.scrollIntoView({ block:'nearest' });
       const box = button.getBoundingClientRect();
       return { x:box.x + box.width / 2, y:box.y + box.height / 2 };
@@ -773,7 +848,7 @@ try {
       card.dataset.side, card.hasAttribute('data-break-frame'), getComputedStyle(card.parentElement).overflow,
     ])), [['front', true, 'clip'], ['back', false, 'clip'], ['front', true, 'clip'], ['back', false, 'clip']]);
     assert.deepEqual(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card[data-side=front]')).map(card =>
-      ['bg', 'cut'].map(kind => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform)
+      ['bg', 'cut', 'portrait'].map(kind => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform)
     )), [heroCardComposition, heroCardComposition]);
     if (!desktop) {
       const { data } = await print.call('Page.printToPDF', { printBackground:true, preferCSSPageSize:true });
@@ -782,6 +857,28 @@ try {
     await send('Target.closeTarget', { targetId:popup.targetId });
   }
   await evaluate(() => document.querySelector('.mist-hero-card-dialog').close());
+  await evaluate(async () => {
+    const editor = document.getElementById('herois').contentWindow;
+    const data = structuredClone(editor.sheetSnapshot.snapshot());
+    Object.assign(data.layers.cut, { x:96, y:38, scale:75, rotation:20, fit:'contain', opacity:80 });
+    editor.sheetSnapshot.restore(data);
+    await editor.sheetLibrary.saveCurrent();
+    document.getElementById('tab-library').click();
+  });
+  await until(() => evaluate(() => [...document.querySelectorAll('#sheet-library-items .mist-hero-card')]
+    .find(card => card.textContent.includes('Soryan Velmort'))), 'A Biblioteca não exibiu a Carta de Herói salva');
+  assert.deepEqual(await evaluate(() => {
+    const hero = [...document.querySelectorAll('#sheet-library-items .mist-hero-card')].find(card => card.textContent.includes('Soryan Velmort'));
+    const cut = hero.querySelector('.mist-hero-art-cut img');
+    if (!hero.hasAttribute('data-break-frame') || cut.style.objectFit !== 'fill' || cut.style.opacity !== '1') {
+      throw Error('A Biblioteca não conservou o recorte, o encaixe e a opacidade salvos');
+    }
+    return ['bg', 'cut', 'portrait'].map(kind => hero.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform);
+  }), heroCardComposition, 'A Biblioteca usou o enquadramento da ficha em vez da carta salva');
+  await screenshot('biblioteca-cartas-de-heroi.png');
+  await evaluate(() => document.querySelector('#sheet-library-items button[aria-label="Abrir ficha “Soryan Velmort”"]').click());
+  await until(() => evaluate(() => !document.getElementById('editors').hidden && document.getElementById('tab-herois').getAttribute('aria-selected') === 'true'),
+    'A Biblioteca não abriu a ficha da carta');
   console.log('OK Carta de Herói');
   await evaluate(()=>{
     const frame=document.getElementById('agressores');
@@ -852,7 +949,7 @@ try {
     const card = document.querySelector('.mist-hero-card-dialog[open]');
     if (!card?.querySelector('.mist-hero-card-title').textContent.includes('Soryan Velmort') ||
         !card.querySelector('.mist-hero-card[data-break-frame]') || card.querySelector('.mist-hero-card-break, .mist-hero-card-art-editor') ||
-        !['bg','cut'].every((kind, index) => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform === composition[index])) {
+        !['bg', 'cut', 'portrait'].every((kind, index) => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform === composition[index])) {
       throw Error('A Mesa não abriu o resumo do Herói vinculado');
     }
     press(card, 'Fechar');
@@ -1066,6 +1163,7 @@ try {
   }
   await evaluate(()=>{
     table.close();
+    document.getElementById('tab-herois').click();
     const hero=document.getElementById('herois').contentWindow;
     hero.setPlayMode(true);
   });
@@ -1142,8 +1240,10 @@ try {
   await evaluate(()=>document.getElementById('mist-assets-close').click());
   console.log('OK ilustrações: migração, PNG transparente, deduplicação, referências, JSON portável e reutilização');
 
+  await evaluate(() => document.getElementById('tab-agressores').click());
+  await until(() => evaluate(() => document.getElementById('agressores').contentDocument.getElementById('outer').clientWidth > 300),
+    'A prévia do Desafio não ficou disponível após abrir o editor');
   const originalArtwork = await evaluate(() => {
-    document.getElementById('tab-agressores').click();
     const editor = document.getElementById('agressores').contentWindow;
     const doc = editor.document;
     const original = editor.sheetSnapshot.snapshot();
@@ -1160,6 +1260,7 @@ try {
       fade:{ ...visual.fade, enabled:true } });
     Object.assign(visual.layers.cut, { url:art.toDataURL(), x:0, y:0, scale:150, rotation:0, fit:'fill' });
     editor.sheetSnapshot.restore(model);
+    doc.getElementById('workspace').scrollTo(0, 0);
 
     const clip = doc.getElementById('cutclipmode');
     const directions = ['top', 'right', 'bottom', 'left'];

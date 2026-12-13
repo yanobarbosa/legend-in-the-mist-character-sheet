@@ -46,9 +46,11 @@ Na própria ficha de Herói, **Rótulos da mochila** abre a edição dos detalhe
 
 Na prévia da ficha, abra **Carta de Herói**. A frente resume a arte, os Temas, os rótulos e a Mochila. O verso mostra as Missões, as trilhas dos Temas e a Promessa. Heróis com mais de quatro Temas ganham cartas adicionais. A Mesa de Jogo também abre a carta dos Heróis disponíveis. **Imprimir / PDF** gera uma página de 63 × 88 mm por face.
 
-Na frente da carta, **Adicionar recorte** abre os controles de ilustração da ficha para carregar um PNG ou WebP transparente. Com a imagem carregada, marque **Quebra de moldura** para que o recorte passe à frente da borda, do nome e dos quadros de Tema. A opção é salva com a ficha e aparece também na carta consultada pela Mesa. A impressão mantém o tamanho de 63 × 88 mm e corta a arte no limite da página.
+Na frente da carta, **Adicionar recorte** abre os controles de ilustração da ficha para carregar um PNG ou WebP transparente. **Quebra de moldura** permite que o recorte se sobreponha aos painéis até 47% da largura, dentro da carta e acima da Mochila. O nome e os textos dos Temas ficam na área reservada à direita. A opção é salva com a ficha e vale na Mesa e na impressão de 63 × 88 mm.
 
-Em **Ajustar imagens**, selecione o fundo ou o recorte e mude a posição **X**, **Y** e a **Escala (%)**. Esses valores são salvos com a ficha e usados nas Cartas de Herói, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada.
+Em **Ajustar imagens**, selecione o fundo ou o recorte e mude a posição **X**, **Y** e a **Escala (%)**. Clique em **Salvar visual da carta** para guardar o enquadramento usado na Biblioteca, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada.
+
+Em **Ajustar imagens**, use **Adicionar retrato** ou **Retrato da biblioteca** para incluir uma foto de perfil ou um busto. O retrato opcional fica à esquerda na frente da carta. Selecione **Retrato** em **Camada** para ajustar o enquadramento e clique em **Salvar visual da carta**. **Remover retrato** retira a foto da composição.
 
 ## Cartas de Desafio
 
@@ -72,7 +74,7 @@ O armazenamento local usa Blobs e deduplica os arquivos pelo conteúdo. Fichas, 
 
 ## Sincronização de fichas
 
-Abra **Biblioteca** para ver as fichas do tipo selecionado e filtrar por dispositivo ou conta. As pendências aparecem junto da ficha correspondente. Um **Rascunho local** é recuperável neste dispositivo. Use **Salvar no dispositivo** para incluí-lo na biblioteca ou atualizar uma ficha local que tenha **Alterações por salvar**.
+A **Biblioteca** é a tela inicial. A coleção de Heróis mostra a frente da Carta de Herói para cada ficha. Use **Abrir ficha** para editar ou selecione **Desafios** para ver a outra coleção. Os filtros permitem consultar fichas deste dispositivo, fichas da conta e pendências. Use **Salvar no dispositivo** para incluir um rascunho na Biblioteca ou atualizar uma ficha local que tenha **Alterações por salvar**.
 
 Nas fichas salvas localmente, use **Excluir do dispositivo** e confirme pelo nome. Se a ficha estiver aberta, ela fica como rascunho. Uma eventual cópia na conta continua disponível.
 
@@ -164,11 +166,11 @@ No aplicativo instalado, passe o mesmo argumento `--preview-url=...` ao executá
 
 O aplicativo desktop abre em janela própria e usa o mesmo editor, layout e fluxos do navegador. O primeiro acesso exige conexão. Depois de carregar o editor, as funções locais podem ser usadas offline com o cache do aplicativo. Em ambos, **Atualizar app** aparece quando há um build novo disponível e guarda os rascunhos antes de recarregar. Os dados locais do desktop ficam em um perfil próprio. Use a sincronização da conta ou transfira fichas locais por JSON para levá-las entre o navegador e o desktop.
 
-Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.5.0. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
+Os instaladores de 64 bits são gerados em `desktop/release/`. Os exemplos abaixo usam a versão 1.6.0. As versões publicadas ficam na seção [Releases](https://github.com/yanobarbosa/legend-in-the-mist-character-sheet/releases).
 
-- No **Windows**, abra `Legend-in-the-Mist-Setup-1.5.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
-- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.5.0-x86_64.pkg.tar.zst`.
-- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.5.0-amd64.deb`.
+- No **Windows**, abra `Legend-in-the-Mist-Setup-1.6.0-x64.exe` e siga o instalador. O executável é distribuído sem assinatura digital.
+- No **Arch** e no **CachyOS**, instale com `sudo pacman -U desktop/release/legend-in-the-mist-1.6.0-x86_64.pkg.tar.zst`.
+- No **Debian** e no **Ubuntu**, instale com `sudo apt install ./desktop/release/legend-in-the-mist-1.6.0-amd64.deb`.
 
 O atalho **Alt+Shift+O** abre a caixa **Abrir link** no navegador e no desktop. No desktop, **Ctrl+Shift+O** também abre o link já copiado. Pressione **Alt** para exibir o menu nativo no Linux ou no Windows.
 
