@@ -604,7 +604,8 @@ try {
     hero.sheetSnapshot.restore({
       version:1,
       fields:{ nome:'Soryan Velmort', titulo:'Estudante da Arcanuum', mochila_1:'Ferramentas de cirurgião',
-        tema_1_titulo:'Suturado', tema_1_poder_1:'Suturas resistentes', tema_1_fraqueza_1:'Cicatrizes visíveis',
+        tema_1_titulo:'Suturado', tema_1_poder_1:'Suturas resistentes', tema_1_poder_2:'Pulso firme', tema_1_poder_3:'Paciência',
+        tema_1_fraqueza_1:'Cicatrizes visíveis', tema_1_fraqueza_2:'Fadiga',
         tema_1_missao:'Manter a comitiva a salvo', tema_2_titulo:'Suturador', tema_3_titulo:'Meticuloso',
         tema_4_titulo:'Estudante da Arcanuum', condicao_1:'Ferido', condicao_2:'Cansado' },
       virtues:['origem','aventura','origem','origem'],
@@ -625,7 +626,8 @@ try {
   await evaluate(() => document.getElementById('herois').contentDocument.querySelector('.editor-hero-card-button').click());
   await evaluate(() => {
     const card = document.querySelector('.mist-hero-card-dialog[open] .mist-hero-card');
-    if (card.querySelectorAll('.mist-hero-theme').length !== 4 || card.querySelector('.mist-hero-art-portrait') || !card.textContent.includes('Ferramentas de cirurgião') ||
+    if (card.querySelectorAll('.mist-hero-theme').length !== 4 || card.hasAttribute('data-compact-themes') ||
+        card.querySelector('.mist-hero-art-portrait') || !card.textContent.includes('Ferramentas de cirurgião') ||
         card.querySelector('.mist-hero-tag[data-burned=true]')?.textContent !== 'Suturas resistentes') {
       throw Error('A frente da carta não trouxe o resumo da ficha');
     }
@@ -727,46 +729,29 @@ try {
     if (art('cut').style.transform === initialCut || art('bg').style.transform === inherited) {
       throw Error('Os ajustes independentes da carta não apareceram na prévia');
     }
-    const portrait = document.createElement('canvas');
-    portrait.width = 90;
-    portrait.height = 120;
-    const portraitPaint = portrait.getContext('2d');
-    portraitPaint.fillStyle = '#534061';
-    portraitPaint.fillRect(0, 0, portrait.width, portrait.height);
-    portraitPaint.fillStyle = '#d4a274';
-    portraitPaint.beginPath();
-    portraitPaint.ellipse(45, 41, 22, 28, 0, 0, 2 * Math.PI);
-    portraitPaint.fill();
-    portraitPaint.fillStyle = '#a27356';
-    portraitPaint.beginPath();
-    portraitPaint.ellipse(45, 109, 39, 42, 0, 0, 2 * Math.PI);
-    portraitPaint.fill();
-    const blob = await new Promise(resolve => portrait.toBlob(resolve));
-    const file = settings.querySelector('input[type=file]');
+    const portraitUrl = new URL('/icons/icon-192.png', location.href).href;
+    const address = settings.querySelector('[aria-label="URL do retrato"]');
+    const applyLink = [...settings.querySelectorAll('button')].find(button => button.textContent === 'Aplicar link');
     const remove = [...settings.querySelectorAll('button')].find(button => button.textContent === 'Remover retrato');
-    const upload = async () => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([blob], 'Retrato de teste.png', { type:'image/png' }));
-      file.files = transfer.files;
-      file.dispatchEvent(new Event('change'));
-      while (remove.disabled) await new Promise(resolve => setTimeout(resolve, 20));
-      await art('portrait').decode();
-      if (layer.value !== 'portrait') throw Error('O retrato não foi selecionado para enquadrar');
+    const applyPortrait = async value => {
+      address.value = value;
+      applyLink.click();
+      while (applyLink.disabled) await new Promise(resolve => setTimeout(resolve, 20));
     };
-    await upload();
+    await applyPortrait('data:image/png;base64,AAAA');
+    if (dialog.querySelector('.mist-hero-art-portrait') || settings.querySelector('input[type=file]')) {
+      throw Error('O retrato aceitou uma imagem incorporada em vez de um link');
+    }
+    await applyPortrait(portraitUrl);
+    await art('portrait').decode();
+    if (layer.value !== 'portrait') throw Error('O retrato não foi selecionado para enquadrar');
+    await applyPortrait(new URL('/manifest.webmanifest', location.href).href);
+    if (art('portrait').src !== portraitUrl) throw Error('Um link inválido substituiu o retrato anterior');
     remove.click();
     if (dialog.querySelector('.mist-hero-art-portrait') || editor.sheetSnapshot.snapshot().layers.portrait) {
       throw Error('O retrato não pôde ser removido');
     }
-    [...settings.querySelectorAll('button')].find(button => button.textContent === 'Retrato da biblioteca').click();
-    let choosePortrait;
-    for (let attempt = 0; attempt < 60 && !choosePortrait; attempt++) {
-      choosePortrait = document.querySelector('.mist-assets-dialog [aria-label="Usar imagem Retrato de teste.png"]');
-      if (!choosePortrait) await new Promise(resolve => setTimeout(resolve, 50));
-    }
-    if (!choosePortrait) throw Error('O retrato importado não ficou disponível na Biblioteca de ilustrações');
-    choosePortrait.click();
-    while (remove.disabled) await new Promise(resolve => setTimeout(resolve, 20));
+    await applyPortrait(portraitUrl);
     await art('portrait').decode();
     input('Y (px)', 8);
     input('Escala (%)', 115);
@@ -776,6 +761,28 @@ try {
         portraitBox.right >= themes.left || portraitBox.top < themes.top || portraitBox.bottom > themes.bottom) {
       throw Error('O retrato ultrapassou o espaço reservado na carta');
     }
+    const compact = dialog.querySelector('.mist-hero-card-compact input');
+    const detailedHeight = dialog.querySelector('.mist-hero-theme').getBoundingClientRect().height;
+    compact.click();
+    const theme = dialog.querySelector('.mist-hero-theme[data-compact]');
+    const power = theme.querySelector('.mist-hero-tag-line[data-weak=false]');
+    const weak = theme.querySelector('.mist-hero-tag-line[data-weak=true]');
+    if (theme.getBoundingClientRect().height >= detailedHeight ||
+        theme.querySelector('.mist-hero-theme-heading .mist-hero-sigil').getAttribute('aria-label') !== 'Origem' ||
+        theme.querySelector('.mist-hero-theme-heading h3').textContent.toLowerCase() !== 'suturado' ||
+        power.textContent !== 'Suturas resistentes; Pulso firme; Paciência' ||
+        weak.textContent !== 'Cicatrizes visíveis; Fadiga' ||
+        power.querySelector('[data-burned=true]')?.textContent !== 'Suturas resistentes' ||
+        power.getBoundingClientRect().bottom > weak.getBoundingClientRect().top + 1) {
+      throw Error('Tema compacto incorreto: ' + JSON.stringify({
+        power:power.textContent, weak:weak.textContent, name:theme.querySelector('h3').textContent,
+        virtue:theme.querySelector('.mist-hero-sigil').getAttribute('aria-label'), burned:power.querySelector('[data-burned=true]')?.textContent,
+        height:[theme.getBoundingClientRect().height, detailedHeight], rows:[power.getBoundingClientRect().bottom, weak.getBoundingClientRect().top],
+      }));
+    }
+    compact.click();
+    if (dialog.querySelector('[data-compact-themes]')) throw Error('O modo compacto ficou obrigatório');
+    compact.click();
     const saveVisual = [...dialog.querySelectorAll('button')].find(button => button.textContent === 'Salvar visual da carta');
     saveVisual.click();
     const status = dialog.querySelector('.mist-hero-card-save-status');
@@ -786,7 +793,8 @@ try {
     const { bg, cut, portrait: savedPortrait } = saved.data.layers;
     if (bg.scale !== 100 || bg.cardTransform?.scale !== 112 || cut.scale !== 125 || cut.x !== 0 || cut.y !== 0 ||
         cut.cardTransform?.x !== -20 || cut.cardTransform?.y !== -12 || cut.cardTransform?.scale !== 133 ||
-        !savedPortrait?.url.startsWith('data:image/png') || savedPortrait.cardTransform?.y !== 8 || savedPortrait.cardTransform?.scale !== 115) {
+        savedPortrait?.url !== portraitUrl || savedPortrait.cardTransform?.y !== 8 || savedPortrait.cardTransform?.scale !== 115 ||
+        !saved.data.heroCardCompactThemes) {
       throw Error('Os ajustes da carta não foram salvos separadamente da ilustração da ficha');
     }
     settings.open = false;
@@ -806,8 +814,9 @@ try {
     const card = dialog.querySelector('[data-side=back]');
     if (!card.textContent.includes('Manter a comitiva a salvo') || !card.querySelector('[aria-label="Promessa 1 de 5"]') ||
         !card.querySelector('[aria-label="Melhoria 1 de 3"]') || dialog.scrollWidth > dialog.clientWidth + 1 ||
-        card.hasAttribute('data-break-frame') || !dialog.querySelector('.mist-hero-card-break').hidden ||
-        !dialog.querySelector('.mist-hero-card-art-editor').hidden || card.querySelector('.mist-hero-art-portrait')) {
+        card.hasAttribute('data-break-frame') || !dialog.querySelector('.mist-hero-card-options').hidden ||
+        !dialog.querySelector('.mist-hero-card-art-editor').hidden || card.querySelector('.mist-hero-art-portrait') ||
+        card.hasAttribute('data-compact-themes')) {
       throw Error('O verso da carta não conservou a missão e as trilhas em tela estreita');
     }
   });
@@ -845,8 +854,8 @@ try {
       'Estilos da impressão da carta não carregaram');
     await print.call('Emulation.setEmulatedMedia', { media:'print' });
     assert.deepEqual(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card')).map(card => [
-      card.dataset.side, card.hasAttribute('data-break-frame'), getComputedStyle(card.parentElement).overflow,
-    ])), [['front', true, 'clip'], ['back', false, 'clip'], ['front', true, 'clip'], ['back', false, 'clip']]);
+      card.dataset.side, card.hasAttribute('data-break-frame'), card.hasAttribute('data-compact-themes'), getComputedStyle(card.parentElement).overflow,
+    ])), [['front', true, true, 'clip'], ['back', false, false, 'clip'], ['front', true, true, 'clip'], ['back', false, false, 'clip']]);
     assert.deepEqual(await print.evaluate(() => Array.from(document.querySelectorAll('.mist-hero-card[data-side=front]')).map(card =>
       ['bg', 'cut', 'portrait'].map(kind => card.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform)
     )), [heroCardComposition, heroCardComposition]);
@@ -870,7 +879,8 @@ try {
   assert.deepEqual(await evaluate(() => {
     const hero = [...document.querySelectorAll('#sheet-library-items .mist-hero-card')].find(card => card.textContent.includes('Soryan Velmort'));
     const cut = hero.querySelector('.mist-hero-art-cut img');
-    if (!hero.hasAttribute('data-break-frame') || cut.style.objectFit !== 'fill' || cut.style.opacity !== '1') {
+    if (!hero.hasAttribute('data-break-frame') || !hero.hasAttribute('data-compact-themes') ||
+        cut.style.objectFit !== 'fill' || cut.style.opacity !== '1') {
       throw Error('A Biblioteca não conservou o recorte, o encaixe e a opacidade salvos');
     }
     return ['bg', 'cut', 'portrait'].map(kind => hero.querySelector('.mist-hero-art-' + kind).firstElementChild.style.transform);

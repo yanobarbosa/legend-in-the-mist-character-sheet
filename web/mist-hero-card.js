@@ -27,7 +27,7 @@
     return {
       name:text(fields.nome) || text(fallbackName) || 'Herói sem nome',
       epithet:text(fields.titulo), layers:{ bg:{ ...data.layers?.bg }, cut:{ ...data.layers?.cut }, portrait:{ ...data.layers?.portrait } },
-      fallbackArt, backpack:backpack.filter(Boolean),
+      fallbackArt, backpack:backpack.filter(Boolean), compactThemes:data.heroCardCompactThemes === true,
       hasCutout:Boolean(artSource(data.layers?.cut)), breakFrame:data.layers?.cut?.cardBreak === true,
       promise:[1,2,3,4,5].filter(index => checks['promessa_' + index]).length, pages:pages.length ? pages : [[]],
     };
@@ -86,7 +86,7 @@
     return art;
   }
 
-  function artControls(hero, preview, { setArtTransform, setPortrait, assetOwner, draw, report }) {
+  function artControls(hero, preview, { setArtTransform, setPortrait, draw, report }) {
     const panel = ui.node(document, 'details', '', 'mist-form-section mist-hero-card-art-editor');
     const select = ui.select(document, 'Camada da imagem', []);
     const layerField = ui.field(document, 'Camada', select);
@@ -144,47 +144,55 @@
     panel.append(ui.node(document, 'summary', 'Ajustar imagens'), layerField, fields, reset);
     if (setPortrait) {
       const actions = ui.node(document, 'div', '', 'mist-controls mist-hero-card-portrait-tools');
-      const file = ui.node(document, 'input');
-      file.type = 'file';
-      file.accept = 'image/*';
-      file.hidden = true;
-      file.setAttribute('aria-label', 'Arquivo do retrato');
-      const upload = ui.button(document, '', () => file.click());
-      const choose = ui.button(document, 'Retrato da biblioteca', () => change(() => window.MistAssetLibrary.choose(assetOwner)));
+      const address = ui.input(document, 'URL do retrato');
+      address.type = 'url';
+      address.placeholder = 'https://…/retrato.png';
+      const applyLink = ui.button(document, 'Aplicar link', applyPortrait);
       const remove = ui.button(document, 'Remover retrato', () => updatePortrait(''));
-      const updateButtons = () => {
-        const hasPortrait = Boolean(artSource(hero.layers.portrait));
-        upload.textContent = hasPortrait ? 'Trocar retrato' : 'Adicionar retrato';
-        remove.hidden = !hasPortrait;
+      const syncPortrait = () => {
+        const source = artSource(hero.layers.portrait);
+        address.value = /^https?:\/\//i.test(source) ? source : '';
+        remove.hidden = !source;
       };
       function updatePortrait(source) {
         hero.layers.portrait = source ? { ...hero.layers.portrait, url:source } : {};
         setPortrait(source ? hero.layers.portrait : null);
-        updateButtons();
+        syncPortrait();
         updateLayers(source ? 'portrait' : select.value);
         draw();
         report(source ? 'Retrato pronto para salvar.' : 'Retrato removido da prévia.');
       }
-      async function change(load) {
-        for (const button of [upload, choose, remove]) button.disabled = true;
-        report('');
+      async function applyPortrait() {
+        let link;
         try {
-          const source = await load();
-          if (source && dialog.open && panel.isConnected) updatePortrait(source);
-        } catch (error) {
-          report(error.message || 'Não foi possível abrir o retrato.');
+          link = new URL(address.value.trim());
+          if (!['http:', 'https:'].includes(link.protocol) || link.username || link.password) throw new Error();
+        } catch {
+          report('Informe um link HTTP ou HTTPS direto para a imagem.');
+          address.focus();
+          return;
+        }
+        applyLink.disabled = remove.disabled = address.disabled = true;
+        report('Carregando retrato…');
+        try {
+          const image = new Image();
+          image.src = link.href;
+          await image.decode();
+          if (dialog.open && panel.isConnected) updatePortrait(link.href);
+        } catch {
+          report('Não foi possível carregar o retrato. Confira se o link abre a imagem.');
         } finally {
-          for (const button of [upload, choose, remove]) button.disabled = false;
+          applyLink.disabled = remove.disabled = address.disabled = false;
         }
       }
-      file.onchange = () => {
-        const selected = file.files[0];
-        file.value = '';
-        if (selected) void change(() => window.MistAssets.importFile(selected, assetOwner));
+      address.onkeydown = event => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!applyLink.disabled) void applyPortrait();
       };
-      updateButtons();
-      actions.append(upload, choose, remove, file);
-      panel.append(actions);
+      syncPortrait();
+      actions.append(applyLink, remove);
+      panel.append(ui.field(document, 'URL do retrato', address), actions);
     }
     updateLayers(hero.breakFrame && hero.hasCutout ? 'cut' : undefined);
     return panel;
@@ -205,7 +213,20 @@
     return row;
   }
 
-  function themePanel(doc, theme, back) {
+  function compactTags(doc, tags, weak) {
+    const row = ui.node(doc, 'p', '', 'mist-hero-tag-line');
+    row.dataset.weak = String(weak);
+    row.title = tags.map(tag => tag.name).join('; ');
+    for (const [index, tag] of tags.entries()) {
+      if (index) row.append('; ');
+      const label = ui.node(doc, 'span', tag.name);
+      label.dataset.burned = String(Boolean(tag.burned));
+      row.append(label);
+    }
+    return row;
+  }
+
+  function themePanel(doc, theme, back, compact) {
     const panel = ui.node(doc, 'section', '', 'mist-hero-theme');
     panel.dataset.virtue = Object.hasOwn(virtues, theme.virtue) ? theme.virtue : 'origem';
     const [virtue, symbol] = virtues[panel.dataset.virtue];
@@ -217,7 +238,12 @@
     const title = ui.node(doc, 'h3', name);
     title.title = name;
     if (!back && tags.some(tag => tag.key === 'titulo' && tag.burned)) title.dataset.burned = 'true';
-    panel.append(title, sigil);
+    if (compact) {
+      panel.dataset.compact = '';
+      const header = ui.node(doc, 'header', '', 'mist-hero-theme-heading');
+      header.append(sigil, title);
+      panel.append(header);
+    } else panel.append(title, sigil);
     if (back) {
       const mission = ui.node(doc, 'p', text(theme.fields?.missao), 'mist-hero-mission');
       mission.title = mission.textContent;
@@ -230,6 +256,11 @@
     } else {
       const powers = tags.filter(tag => !tag.weak && tag.key !== 'titulo');
       const weaknesses = tags.filter(tag => tag.weak);
+      if (compact) {
+        if (powers.length) panel.append(compactTags(doc, powers, false));
+        if (weaknesses.length) panel.append(compactTags(doc, weaknesses, true));
+        return panel;
+      }
       for (const tag of [...powers.slice(0, 2), ...weaknesses.slice(0, 1)]) {
         const label = ui.node(doc, 'p', tag.name, 'mist-hero-tag');
         label.dataset.weak = String(Boolean(tag.weak));
@@ -247,8 +278,10 @@
     const stage = ui.node(doc, 'div', '', 'mist-hero-card-stage');
     const card = ui.node(doc, 'article', '', 'mist-hero-card');
     const breakFrame = !back && hero.hasCutout && hero.breakFrame;
+    const compact = !back && hero.compactThemes;
     card.dataset.side = back ? 'back' : 'front';
     card.toggleAttribute('data-break-frame', breakFrame);
+    card.toggleAttribute('data-compact-themes', compact);
     card.setAttribute('aria-label', `${hero.name}, ${back ? 'verso' : 'frente'}`);
     if (!back) {
       const cutout = illustration(doc, hero, 'cut');
@@ -267,7 +300,7 @@
     subtitle.title = subtitle.textContent;
     head.append(name, subtitle);
     const stack = ui.node(doc, 'div', '', 'mist-hero-theme-stack');
-    for (const theme of hero.pages[page]) stack.append(themePanel(doc, theme, back));
+    for (const theme of hero.pages[page]) stack.append(themePanel(doc, theme, back, compact));
     const footer = ui.node(doc, 'footer', '', 'mist-hero-card-banner');
     if (back) footer.append(track(doc, 'Promessa', hero.promise, 5));
     else {
@@ -304,7 +337,7 @@
     popup.print();
   }
 
-  function open(data, { name, background, setBreakFrame, editCutout, setArtTransform, saveArtView, setPortrait, assetOwner } = {}) {
+  function open(data, { name, background, setBreakFrame, setCompactThemes, editCutout, setArtTransform, saveArtView, setPortrait } = {}) {
     const hero = project(data, name, background);
     let page = 0;
     let back = false;
@@ -319,6 +352,8 @@
     pages.onchange = () => { page = +pages.value; draw(); };
     const controls = ui.node(document, 'div', '', 'mist-controls mist-hero-card-toolbar');
     if (hero.pages.length > 1) controls.append(pages);
+    controls.append(flip);
+    const options = ui.node(document, 'div', '', 'mist-hero-card-options');
     let frontControl;
     if (hero.hasCutout && setBreakFrame) {
       const toggle = ui.node(document, 'input');
@@ -338,12 +373,26 @@
         editCutout();
       });
     }
-    if (frontControl) controls.append(frontControl);
-    controls.append(flip);
-    const composition = setArtTransform ? artControls(hero, stage, { setArtTransform, setPortrait, assetOwner, draw, report }) : null;
+    if (frontControl) options.append(frontControl);
+    if (setCompactThemes) {
+      const toggle = ui.node(document, 'input');
+      toggle.type = 'checkbox';
+      toggle.checked = hero.compactThemes;
+      toggle.onchange = () => {
+        hero.compactThemes = toggle.checked;
+        setCompactThemes(hero.compactThemes);
+        report('');
+        draw();
+      };
+      const compactControl = ui.field(document, 'Temas compactos', toggle);
+      compactControl.className = 'mist-hero-card-compact';
+      options.append(compactControl);
+    }
+    if (options.childElementCount) controls.append(options);
+    const composition = setArtTransform ? artControls(hero, stage, { setArtTransform, setPortrait, draw, report }) : null;
     function draw() {
       flip.textContent = back ? 'Ver frente' : 'Ver verso';
-      if (frontControl) frontControl.hidden = back;
+      options.hidden = back;
       if (composition) composition.hidden = back;
       stage.replaceChildren(face(document, hero, page, back));
     }

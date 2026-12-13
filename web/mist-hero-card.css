@@ -1,8 +1,9 @@
 .mist-hero-card-dialog { width: min(485px, calc(100vw - 24px)); }
 .mist-hero-card-toolbar { justify-content: flex-end; margin-bottom: 10px; }
 .mist-hero-card-toolbar select { margin-inline-end: auto; }
-.mist-hero-card-break:not([hidden]) { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 5px; cursor: pointer; }
-.mist-hero-card-break input { margin: 0; }
+.mist-hero-card-options:not([hidden]) { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+:is(.mist-hero-card-break, .mist-hero-card-compact):not([hidden]) { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 5px; cursor: pointer; }
+:is(.mist-hero-card-break, .mist-hero-card-compact) input { margin: 0; }
 .mist-hero-card-art-editor { margin-bottom: 10px; }
 .mist-hero-card-art-editor summary { cursor: pointer; }
 .mist-hero-card-art-values { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
@@ -108,6 +109,29 @@
 }
 .mist-hero-tag { padding: .05cqw .65cqw; background: #efd281; -webkit-line-clamp: 1; font: italic 2.8cqw/1.18 Georgia, serif; }
 .mist-hero-tag[data-weak=true] { background: #edaa78; color: #4d291e; }
+.mist-hero-card[data-compact-themes] .mist-hero-theme-stack { grid-template-rows: none; align-content: start; }
+.mist-hero-theme[data-compact] {
+  --hero-compact-inset: 1.2cqw;
+  display: block; padding: 0; border-width: .45cqw;
+}
+.mist-hero-card[data-break-frame] .mist-hero-theme[data-compact] {
+  --hero-compact-inset: calc(var(--hero-theme-overlap) + var(--hero-text-clearance) - .45cqw);
+  padding: 0;
+}
+.mist-hero-theme-heading, .mist-hero-tag-line { padding-inline: var(--hero-compact-inset) 1cqw; }
+.mist-hero-theme-heading {
+  display: flex; gap: .8cqw; align-items: center; padding-block: .5cqw;
+  background: var(--hero-virtue); color: #fff0cc;
+}
+.mist-hero-theme-heading .mist-hero-sigil { position: static; flex: none; width: 3.6cqw; height: 3.6cqw; }
+.mist-hero-theme-heading h3 {
+  min-width: 0; padding-right: 0;
+}
+.mist-hero-tag-line {
+  margin: 0; padding-block: .35cqw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  background: #efd281; font: italic 2.8cqw/1.18 Georgia, serif;
+}
+.mist-hero-tag-line[data-weak=true] { background: #edaa78; color: #4d291e; }
 .mist-hero-theme [data-burned=true] { text-decoration: line-through; opacity: .68; }
 .mist-hero-more { font-size: 2.2cqw; color: #674e34; }
 .mist-hero-mission { font: italic 3.35cqw/1.12 Georgia, serif; }

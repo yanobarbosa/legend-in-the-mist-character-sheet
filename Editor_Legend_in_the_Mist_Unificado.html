@@ -847,9 +847,11 @@ $('workspace').addEventListener('keydown', event => {
 });
 
 let heroDevelopment;
+let heroCardCompactThemes = false;
 const getMainHero = getData;
 getData = function () {
   const data = getMainHero();
+  if (heroCardCompactThemes) data.heroCardCompactThemes = true;
   if (heroDevelopment) data.development = structuredClone(heroDevelopment);
   if (extraThemeCards.length) data.extraThemes = extraThemeCards.map(card => {
     const id = card.dataset.extraTheme;
@@ -885,6 +887,7 @@ getData = function () {
 const loadMainHero = loadData;
 loadData = function (data) {
   heroDevelopment = data?.development ? structuredClone(data.development) : undefined;
+  heroCardCompactThemes = data.heroCardCompactThemes === true;
   heroStoryOwner = heroStory.validId(data.story?.ownerId) ? data.story.ownerId : heroStory.id();
   heroStoryThemes = Array.isArray(data.story?.themes) ? data.story.themes : [];
   heroArchivedTags = [];
@@ -1353,6 +1356,10 @@ if (heroCardPreviewBar) {
         else delete layers.cut.cardBreak;
         notifyHeroPageChange();
       };
+      options.setCompactThemes = enabled => {
+        heroCardCompactThemes = enabled;
+        notifyHeroPageChange();
+      };
       options.setArtTransform = (kind, transform) => {
         if (transform) layers[kind].cardTransform = transform;
         else delete layers[kind].cardTransform;
@@ -1363,7 +1370,6 @@ if (heroCardPreviewBar) {
         else delete layers.portrait;
         notifyHeroPageChange();
       };
-      options.assetOwner = window.mistAssetOwner || '';
       options.saveArtView = () => parent.mistEditors.saveCardView(window.frameElement);
       options.editCutout = () => {
         const url = $('cuturl');

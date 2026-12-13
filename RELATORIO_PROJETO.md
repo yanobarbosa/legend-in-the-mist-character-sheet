@@ -83,7 +83,7 @@ Cada carta comporta até quatro Temas permanentes. Os Temas extras aparecem em c
 
 Na frente, **Ajustar imagens** oferece posição horizontal, posição vertical e escala independentes para a imagem de fundo e o recorte transparente. Os ajustes ficam salvos por camada na ficha e valem para as cartas do Herói na prévia, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada. Com **Quebra de moldura**, a sobreposição do recorte fica limitada a 47% da largura, dentro da carta e acima da Mochila. O nome, o epíteto e os textos dos Temas começam à direita desse limite.
 
-A frente da carta aceita um retrato opcional à esquerda dos Temas. O jogador pode importar um arquivo ou escolher uma imagem da Biblioteca de ilustrações. O retrato tem enquadramento independente e pode ser removido. **Salvar visual da carta** guarda a composição usada na galeria da Biblioteca, na Mesa e no PDF.
+A frente da carta aceita um retrato opcional à esquerda dos Temas. O jogador aplica o link direto da imagem em **URL do retrato**. O retrato tem enquadramento independente e pode ser removido. A opção **Temas compactos** reúne o nome do Tema, a cor e o símbolo da Virtude em um cabeçalho. Os rótulos de poder compartilham uma linha e as fraquezas ocupam uma linha separada, com ponto e vírgula entre os itens. **Salvar visual da carta** guarda a configuração usada na galeria da Biblioteca, na Mesa e no PDF.
 
 ### Cartas de Tema de História
 

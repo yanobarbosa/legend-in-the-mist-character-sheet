@@ -50,7 +50,9 @@ Na frente da carta, **Adicionar recorte** abre os controles de ilustração da f
 
 Em **Ajustar imagens**, selecione o fundo ou o recorte e mude a posição **X**, **Y** e a **Escala (%)**. Clique em **Salvar visual da carta** para guardar o enquadramento usado na Biblioteca, na Mesa e na impressão. **Usar ajustes da ficha** restaura a composição herdada da camada selecionada.
 
-Em **Ajustar imagens**, use **Adicionar retrato** ou **Retrato da biblioteca** para incluir uma foto de perfil ou um busto. O retrato opcional fica à esquerda na frente da carta. Selecione **Retrato** em **Camada** para ajustar o enquadramento e clique em **Salvar visual da carta**. **Remover retrato** retira a foto da composição.
+Em **Ajustar imagens**, cole o link direto da foto ou do busto em **URL do retrato** e clique em **Aplicar link**. Selecione **Retrato** em **Camada** para ajustar o enquadramento, ou use **Remover retrato** para retirar a foto da composição.
+
+Na frente da carta, **Temas compactos** usa o símbolo e a cor da Virtude no cabeçalho. Os rótulos ficam em uma linha e as fraquezas em outra, com ponto e vírgula entre os itens. Passe o cursor sobre uma linha abreviada para ler o conteúdo completo. Use **Salvar visual da carta** para guardar a configuração.
 
 ## Cartas de Desafio
 
